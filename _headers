@@ -9,6 +9,10 @@
 /*.html
   Cache-Control: no-cache
 
+# Markdown 文档：强制回源，避免平台默认 s-maxage=604800（7 天）缓存卡住文件删除
+/*.md
+  Cache-Control: no-cache
+
 # 数据 JSON 每日更新：短缓存 + 必须回源校验
 /data/*.json
   Cache-Control: public, max-age=300, must-revalidate
