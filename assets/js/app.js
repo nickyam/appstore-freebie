@@ -842,7 +842,7 @@
       .then(function (d) {
         var dl = document.getElementById('dateLine');
         if (dl) {
-          var stamp = d.generated_at ? d.generated_at + ' UTC' : (d.date || '—');
+          var stamp = d.generated_at ? fmtBjTime(d.generated_at) : (d.date || '—');
           dl.textContent = dict.date_prefix + stamp;
         }
         var free = d.freebies || [];
@@ -987,15 +987,15 @@
   }
   var lastBrand = null;
 
-  function setMeta(key, val) {
-    var m = document.querySelector('meta[property="' + key + '"]') ||
-            document.querySelector('meta[name="' + key + '"]');
-    if (!m) {
-      m = document.createElement('meta');
-      m.setAttribute('property', key);
-      document.head.appendChild(m);
-    }
-    m.setAttribute('content', val);
+  // 把 ISO 时间戳（UTC，如 "2026-11-29T10:59:45Z"）转成北京时间 "MM-DD HH:mm" 显示（2026-11-30 审计 P2）
+  function fmtBjTime(iso) {
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      var bj = new Date(d.getTime() + 8 * 3600 * 1000);   // UTC+8，与后端 bj_today 口径一致
+      var p = function (n) { return (n < 10 ? '0' : '') + n; };
+      return (bj.getUTCMonth() + 1) + '-' + p(bj.getUTCDate()) + ' ' + p(bj.getUTCHours()) + ':' + p(bj.getUTCMinutes());
+    } catch (e) { return iso; }
   }
 
   // 把品牌名写进可见文案 + SEO 元信息（按当前域名自动取值，兼容首页/关于页）
@@ -1006,7 +1006,6 @@
       if (lastBrand) s = s.split(lastBrand).join(name);
       return s.split('苹果限免雷达').join(name).split('Apple Freebie Radar').join(name);
     }
-    var url = location.origin + location.pathname;
     var logo = document.getElementById('siteLogo');
     if (logo) logo.textContent = name;
     var fs = document.getElementById('footerSiteName');
@@ -1018,9 +1017,10 @@
       if (!m) return;
       m.setAttribute('content', swap(m.getAttribute('content') || ''));
     });
-    var canon = document.querySelector('link[rel="canonical"]');
-    if (canon) canon.setAttribute('href', url);
-    setMeta('og:url', url);
+    // canonical / og:url / JSON-LD url 不再按访问域名覆盖（2026-11-30 审计 P0-3 / P1-6）：
+    // 保持 HTML 硬编码的 appstore.limzero.com 主域名 canonical（双域名镜像收敛权重，
+    // 避免各自声明 canonical 造成重复内容）；详情页 JSON-LD 的 url 保留 App Store 外链
+    // （generate.py 内联），不再被本站详情页 URL 顶掉。
     // 正文里带品牌名的 data-i18n 节点（页脚版权、hero 文案等）也要按域名替换，
     // logo / 标题 / 页脚名之外的地方不能漏（#8 把这部分从 applyLang 收拢到此处）
     var inodes = document.querySelectorAll('[data-i18n]');
@@ -1033,7 +1033,6 @@
           var o = JSON.parse(ld.textContent);
           // 独立页的 JSON-LD 是 App 级 SoftwareApplication，不能被站点品牌覆盖
           if (!window.__APP__ && o.name) o.name = name;
-          o.url = url;
           ld.textContent = JSON.stringify(o);
         }
       } catch (e) {}
@@ -1287,8 +1286,8 @@
     var genreHref = app.genre ? resolvePageUrl('index.html?genre=' + encodeURIComponent(app.genre) + '&region=' + esc(app.region || 'cn')) : '';
     var isIapPage = app.type === 'iap';   // IAP 限免详情页：头部「免费」指内购而非 App 本体
     var base = '<div class="dt-head">' +
-      (app.icon ? '<img class="dt-icon" src="' + esc(app.icon) + '" alt=""/>' : '<div class="dt-icon dt-ic">📱</div>') +
-      '<div class="dt-hinfo"><h2 class="dt-name">' + esc(app.name || '') + '</h2>' +
+      (app.icon ? '<img class="dt-icon" src="' + esc(app.icon) + '" alt="' + esc(app.name || '') + '"/>' : '<div class="dt-icon dt-ic">📱</div>') +
+      '<div class="dt-hinfo"><' + (panel ? 'h2' : 'h1') + ' class="dt-name">' + esc(app.name || '') + '</' + (panel ? 'h2' : 'h1') + '>' +
       '<div class="dt-dev">' + esc(app.dev || '') + '</div>' +
       '<div class="dt-meta">' +
       (app.genre ? '<a class="dt-chip chip-link" href="' + esc(genreHref) + '" title="' + esc(dict.dt_genre_link) + '">' + esc(genreLabel(app.genre)) + '</a>' : '') +
@@ -1562,10 +1561,26 @@
         var dict = I18N[CURRENT_LANG];
         var ap = window.__APP__;
         if (ap && ap.url) {
+          var qrCap = esc(dict.dt_qr);
+          var qrHint = esc(dict.dt_close_hint);
+          var qrImg = '';
+          // 优先本地生成二维码（详情页已加载 assets/vendor/qrcode.min.js），
+          // 去掉 api.qrserver.com 这个大陆不可控的第三方依赖；库不可用时回退到第三方接口
+          if (window.QRCode) {
+            try {
+              var qrHolder = document.createElement('div');
+              new QRCode(qrHolder, { text: ap.url, width: 220, height: 220, colorDark: '#1c1c1e', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+              var qrCv = qrHolder.querySelector('canvas');
+              if (qrCv) qrImg = qrCv.toDataURL('image/png');
+            } catch (e) {}
+          }
+          if (!qrImg) {
+            qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=' + encodeURIComponent(ap.url);
+          }
           openLightbox('<div class="dt-lb-card">' +
-            '<img src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=' + encodeURIComponent(ap.url) + '" alt="QR"/>' +
-            '<div class="dt-lb-cap">' + esc(dict.dt_qr) + '</div>' +
-            '<div class="dt-lb-hint">' + esc(dict.dt_close_hint) + '</div></div>');
+            '<img src="' + qrImg + '" alt="QR"/>' +
+            '<div class="dt-lb-cap">' + qrCap + '</div>' +
+            '<div class="dt-lb-hint">' + qrHint + '</div></div>');
         }
         return;
       }
