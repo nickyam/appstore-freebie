@@ -238,6 +238,14 @@ main { padding: 0 0 96px; }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 13px 16px; box-shadow: var(--shadow); display: flex; gap: 14px; align-items: center;
   transition: transform .2s ease, box-shadow .2s ease;
+  /* 首屏 300+ 张卡片的渲染优化：视口外的卡片跳过布局与绘制（us 区约 289 张，
+     原先一次性全渲染会拉高首屏 Style/Layout 耗时）。
+     contain-intrinsic-size 用 `auto <length>`：首次渲染前按 108px 占位
+     （图标 80 + 上下 padding 13*2 + 边框 2），渲染过一次后浏览器自动记住
+     真实高度，滚动条长度不会跳。卡片无淡入动画、无溢出内容，paint
+     containment 不会裁掉任何东西（元素自身的 box-shadow 不受影响）。 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
 }
 /* 卡片本体是 <a>（点整块直达独立页），需复位两处链接外观：
    ① 全局 a:hover 的下划线会沿祖先向下传播给卡内所有文字，而 CSS 规定后代无法取消
