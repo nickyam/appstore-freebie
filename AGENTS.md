@@ -138,6 +138,13 @@
   ECS 侧不同步排除 —— `deploy/sync.sh` 只排除 `data/iap-history-*.json`（省 18MB），
   **`history-*.json` 必须留着**（verify 判特价失效要用，见铁律 8 末尾）。
 
+- **ECS vhost 的源在仓库**：`deploy/nginx-appstore.limzero.com.conf` 是线上
+  `conf.d/appstore.limzero.com.conf` 的模板（缓存头、TLS 1.2/1.3、HSTS、`.git` 拦截）。
+  两个坑：① 1Panel 面板里对该站点「保存」会用面板模板覆盖它，缓存头与 TLS 设置会丢，
+  改完要 `openresty -T | grep` 复核；② nginx 的 `add_header` 不继承——location 里出现
+  一条 `add_header`，server 级 HSTS 就失效，所以每个带 header 的 location 都要重复 HSTS。
+  改线上配置：备份 → `cat >` 覆盖（`conf.d` 是整目录挂载，可直接写）→ `openresty -t` → `-s reload`。
+
 ## 验证与运行
 
 - 改 iap_collector 后：`python3 scripts/iap_collector.py --selftest`（合成历史验证付费→免费判定）。
