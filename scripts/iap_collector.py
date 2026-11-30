@@ -71,11 +71,24 @@ POOL_WARN_HEADROOM = 300
 MIN_OK_RATIO = 0.5
 # 成功率低于此值时虽写盘但打 ::warning::（提前预警，不阻断）。
 WARN_OK_RATIO = 0.8
-# 收录门槛：评分人数下限（2026-11-30 用户拍板 ≥50）。
-# 原因：仅过滤 rating<=0 后，仍有大量 userRatingCount 只有 1–11 的批量刷评矩阵 app
-# （OneFocus / OneMusic / OneOpen 一类），评分形同虚设，会拉低板块可信度。
-# 50 人可滤掉刷评矩阵，同时保留大部分真实长尾应用（US 377→约 211，CN 同量级）。
-MIN_RATING_COUNT = 50
+# 收录门槛：评分人数下限（2026-11-30 用户拍板 ≥10，此前曾定 50）。
+# 原因：50 人门槛过于保守，US 卡片只有 93 个、CN 75 个，漏掉大量真实小众 app；
+# 10 人可覆盖这些长尾（US 131 / CN 103 卡），同时靠下面的评分下限挡住刷评矩阵。
+MIN_RATING_COUNT = 10
+# 收录门槛：评分下限（2026-11-30 用户拍板 ≥3.5）。
+# 原因：仅看人数时，1–3 分的低质 app（生物原型2 1.62、T-Mojix 2.58、Mextures 3.07）
+# 和外挂/破解类（侠盗猎车手5 DLC 外挂 3.17）会一并涌入；3.5 可一并挡掉。
+MIN_APP_RATING = 3.5
+# App 名称黑名单（2026-11-30 用户要求）：命中任一关键词即不收录。
+# 针对盗版 / 外挂 / 破解类内容——与「限免雷达」定位不符，且对 AdSense 审核有实际风险。
+# 刻意只收明确语义词，避免误杀：不用 "mod"（会打中 Modular Synthesizer）、
+# 不用 "辅助"（正常工具类会带此词）、不用 "免费"（绝大多数正常 App 都有）。
+NAME_BLACKLIST = (
+    "外挂", "破解", "私服", "内购破解", "内购免费",
+    "无限金币", "无限钻石", "无限宝石", "无限元宝",
+    "mod apk", "mod menu", "cracked", "crack apk", "free iap",
+    "vip unlocked", "unlimited coins", "unlimited gems",
+)
 
 
 def parse_app_name(body):
@@ -289,6 +302,14 @@ def detect_events(hist, region, today):
     return events, current_free
 
 
+def is_blacklisted(name):
+    """App 名称是否命中黑名单（盗版 / 外挂 / 破解类）。大小写不敏感子串匹配。"""
+    if not name:
+        return False
+    low = name.lower()
+    return any(k in low for k in NAME_BLACKLIST)
+
+
 def enrich_events_itunes(region, events, current_free=None):
     """给限免事件补 App 元数据（评分/图标/开发者/分类），并剔除无评分事件。
 
@@ -297,7 +318,8 @@ def enrich_events_itunes(region, events, current_free=None):
     事件会漏进首页。iTunes lookup 与 apps.apple.com 商品页不同，无地域跳转，
     GitHub runner（美国）双区均可直查，100 id/批。
 
-    规则（2026-10-23 用户拍板，与本体限免一致）：rating<=0 的事件一律不收录。
+    规则（2026-10-23 起，2026-11-30 收紧）：评分 >= MIN_APP_RATING(3.5) 且
+    评分人数 >= MIN_RATING_COUNT(10) 才收录，否则剔除。
     站内独立页 app/{region}-{id}.html 由 generate.py 每 6h 班次写入（D 架构，
     全站唯一写页人）；此处仅当文件已存在才给 page 字段——新事件在采集器运行后、
     generate 出页前的窗口期内回退 App Store 外链，避免 404。
@@ -338,14 +360,16 @@ def enrich_events_itunes(region, events, current_free=None):
     # 此前只写 app_price、不补 rating/icon，导致前端「内购限免」板块全部显示
     # 「暂无评分」+ 占位图标（数据其实已在 meta 里，因 ids 合并查询，无需额外 API）。
     # 2026-11-30 用户反馈修复：无评分（rating<=0）一律剔除，与 events / 本体限免一致。
-    # 2026-11-30 追加：评分人数 < MIN_RATING_COUNT(50) 也剔除，滤掉刷评矩阵 app。
+    # 2026-11-30 门槛：评分人数 >= MIN_RATING_COUNT(10) 且评分 >= MIN_APP_RATING(3.5)。
     cur_out = []
     if current_free:
         for it in current_free:
             m = meta.get(it["app_id"]) or {}
+            if is_blacklisted(m.get("name") or it.get("app_name")):
+                continue  # 名称命中黑名单（外挂 / 破解 / 私服类）
             rating = m.get("rating") or 0
-            if rating <= 0:
-                continue  # 无评分不收录（与 events / 本体限免规则一致）
+            if rating < MIN_APP_RATING:
+                continue  # 无评分或评分过低（含外挂/破解类低分）不收录
             if (m.get("rating_count") or 0) < MIN_RATING_COUNT:
                 continue  # 评分人数不足，疑似刷评/极冷门，不收录
             it["rating"] = rating
@@ -366,11 +390,13 @@ def enrich_events_itunes(region, events, current_free=None):
     out = []
     for e in events:
         m = meta.get(e["app_id"]) or {}
+        if is_blacklisted(m.get("name") or e.get("app_name")):
+            continue  # 名称命中黑名单（外挂 / 破解 / 私服类）
         rating = m.get("rating") or 0
-        if rating <= 0:
-            continue  # 无评分不收录（与本体限免规则一致）
+        if rating < MIN_APP_RATING:
+            continue  # 无评分或评分过低（<3.5）不收录
         if (m.get("rating_count") or 0) < MIN_RATING_COUNT:
-            continue  # 评分人数不足（<50），疑似刷评/极冷门，不收录
+            continue  # 评分人数不足（<10），疑似刷评/极冷门，不收录
         e["rating"] = rating
         e["rating_count"] = m.get("rating_count") or 0
         e["icon"] = m.get("icon", "")
