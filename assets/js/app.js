@@ -636,8 +636,8 @@
         iapLoaded = true;
         return;
       }
-      var events = ((evData && evData.events) || []).filter(function (e) { return e.rating !== 0; });
-      var curItems = ((curData && curData.items) || []).filter(function (it) { return it.rating !== 0; });
+      var events = ((evData && evData.events) || []).filter(function (e) { return e.rating > 0; });
+      var curItems = ((curData && curData.items) || []).filter(function (it) { return it.rating > 0; });
       var evKeys = {};
       events.forEach(function (e) { evKeys[e.app_id + '::' + e.iap] = true; });
       var curNonPerm = curItems.filter(function (it) { return !it.permanent_free; });

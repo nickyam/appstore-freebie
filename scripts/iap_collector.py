@@ -328,13 +328,31 @@ def enrich_events_itunes(region, events, current_free=None):
                 "app_price": r.get("formattedPrice") or "",  # App 本体价（可 0=免费 或非 0）
             }
         time.sleep(1)
-    # 「当前免费内购」(current_free) 也附上 App 本体价（可 0 或非 0），供前端一并展示；
-    # 不按评分过滤，保持原行为（无评分也展示当前免费内购）。
+    # 「当前免费内购」(current_free)：与 events 同规则——补全元数据 + 无评分不收录。
+    # 此前只写 app_price、不补 rating/icon，导致前端「内购限免」板块全部显示
+    # 「暂无评分」+ 占位图标（数据其实已在 meta 里，因 ids 合并查询，无需额外 API）。
+    # 2026-11-30 用户反馈修复：无评分（rating<=0）一律剔除，与 events / 本体限免一致。
+    cur_out = []
     if current_free:
         for it in current_free:
             m = meta.get(it["app_id"]) or {}
+            rating = m.get("rating") or 0
+            if rating <= 0:
+                continue  # 无评分不收录（与 events / 本体限免规则一致）
+            it["rating"] = rating
+            it["icon"] = m.get("icon", "")
+            it["dev"] = m.get("dev", "")
+            it["genre"] = m.get("genre", "")
             if m.get("app_price"):
                 it["app_price"] = m["app_price"]
+            if m.get("url"):
+                it["url"] = m["url"]
+            if not it.get("app_name") and m.get("name"):
+                it["app_name"] = m["name"]
+            page_rel = "app/%s-%s.html" % (region, it["app_id"])
+            if os.path.exists(os.path.join(REPO, page_rel)):
+                it["page"] = page_rel
+            cur_out.append(it)
     out = []
     for e in events:
         m = meta.get(e["app_id"]) or {}
@@ -355,7 +373,7 @@ def enrich_events_itunes(region, events, current_free=None):
         if os.path.exists(os.path.join(REPO, page_rel)):
             e["page"] = page_rel
         out.append(e)
-    return out, (current_free or [])
+    return out, cur_out
 
 
 def run(region, limit, delay, min_ok_ratio=MIN_OK_RATIO):
