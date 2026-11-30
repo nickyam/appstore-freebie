@@ -71,6 +71,11 @@ POOL_WARN_HEADROOM = 300
 MIN_OK_RATIO = 0.5
 # 成功率低于此值时虽写盘但打 ::warning::（提前预警，不阻断）。
 WARN_OK_RATIO = 0.8
+# 收录门槛：评分人数下限（2026-11-30 用户拍板 ≥50）。
+# 原因：仅过滤 rating<=0 后，仍有大量 userRatingCount 只有 1–11 的批量刷评矩阵 app
+# （OneFocus / OneMusic / OneOpen 一类），评分形同虚设，会拉低板块可信度。
+# 50 人可滤掉刷评矩阵，同时保留大部分真实长尾应用（US 377→约 211，CN 同量级）。
+MIN_RATING_COUNT = 50
 
 
 def parse_app_name(body):
@@ -323,6 +328,7 @@ def enrich_events_itunes(region, events, current_free=None):
                 "genre": (g[0] if isinstance(g, list) and g
                           else (r.get("primaryGenreName") or "")),
                 "rating": r.get("averageUserRating") or 0,
+                "rating_count": r.get("userRatingCount") or 0,
                 "icon": r.get("artworkUrl512") or r.get("artworkUrl100") or "",
                 "url": r.get("trackViewUrl") or "",
                 "app_price": r.get("formattedPrice") or "",  # App 本体价（可 0=免费 或非 0）
@@ -332,6 +338,7 @@ def enrich_events_itunes(region, events, current_free=None):
     # 此前只写 app_price、不补 rating/icon，导致前端「内购限免」板块全部显示
     # 「暂无评分」+ 占位图标（数据其实已在 meta 里，因 ids 合并查询，无需额外 API）。
     # 2026-11-30 用户反馈修复：无评分（rating<=0）一律剔除，与 events / 本体限免一致。
+    # 2026-11-30 追加：评分人数 < MIN_RATING_COUNT(50) 也剔除，滤掉刷评矩阵 app。
     cur_out = []
     if current_free:
         for it in current_free:
@@ -339,7 +346,10 @@ def enrich_events_itunes(region, events, current_free=None):
             rating = m.get("rating") or 0
             if rating <= 0:
                 continue  # 无评分不收录（与 events / 本体限免规则一致）
+            if (m.get("rating_count") or 0) < MIN_RATING_COUNT:
+                continue  # 评分人数不足，疑似刷评/极冷门，不收录
             it["rating"] = rating
+            it["rating_count"] = m.get("rating_count") or 0
             it["icon"] = m.get("icon", "")
             it["dev"] = m.get("dev", "")
             it["genre"] = m.get("genre", "")
@@ -359,7 +369,10 @@ def enrich_events_itunes(region, events, current_free=None):
         rating = m.get("rating") or 0
         if rating <= 0:
             continue  # 无评分不收录（与本体限免规则一致）
+        if (m.get("rating_count") or 0) < MIN_RATING_COUNT:
+            continue  # 评分人数不足（<50），疑似刷评/极冷门，不收录
         e["rating"] = rating
+        e["rating_count"] = m.get("rating_count") or 0
         e["icon"] = m.get("icon", "")
         e["dev"] = m.get("dev", "")
         e["genre"] = m.get("genre", "")
