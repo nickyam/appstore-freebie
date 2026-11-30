@@ -482,13 +482,11 @@ def _asset_version():
     return hashlib.sha256("".join(digests).encode("utf-8")).hexdigest()[:10]
 
 
-SECURITY_HEAD = """  <!-- HTTPS 优先：http 输入一律跳 https（服务器 80 端口受阿里云合规拦截，nginx 的 301 可能发不出去，这里用 JS 兜底） -->
-  <script>
+SECURITY_HEAD = """  <script>
     if (location.protocol === 'http:') {
       location.replace('https://' + location.host + location.pathname + location.search + location.hash);
     }
   </script>
-  <!-- HSTS：告诉浏览器一年只允许用 https 访问本站，从源头杜绝明文 http -->
   <meta http-equiv="Strict-Transport-Security" content="max-age=31536000; includeSubDomains" />
 """
 

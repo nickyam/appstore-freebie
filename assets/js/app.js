@@ -8,26 +8,17 @@
       logo: '苹果限免雷达',
       nav_about: '关于',
       hero_title: '今日 App Store 限免清单',
-      hero_sub: '每天自动扫描苹果官方价格，捕捉「昨天还收费、今天免费领」的降价信号——苹果限免雷达帮你盯住每一次捡漏机会。',
+      hero_sub: '昨天还收费、今天免费领——每天挑出 App Store 里正在限免和降价的好应用，帮你盯住每一次捡漏机会。',
       region_cn: '🇨🇳 中国区',
       region_us: '🇺🇸 美国区',
-      intro_h2: '什么是「限免」？我们怎么挑？',
-      intro_p1: '<b>限免（限时免费）</b>指的是开发者把平时收费的 App 在一段时间内免费开放下载——你今天下了就永久免费，过后恢复原价。这类活动在 App Store 上每天都在发生，但散落在海量应用里，肉眼根本盯不过来。',
-      intro_p2: '我们同时覆盖<b>中国区</b>与<b>美国区</b>两个商店：用顶部菜单切换，列表与价格会自动刷新。无论你在哪个区，都能一眼看到当天的好货。',
-      intro_p3: '我们的做法很直接，也最可靠：',
-      intro_li1: '每天扫描苹果<b>官方</b>全部 22 个分类的「付费榜 Top100」「畅销榜 Top100」以及整体「免费榜 Top200」，合并去重后每区覆盖约 3,900–4,100 款 App，再用苹果官方接口逐个核对实时价格；',
-      intro_li2: '和你<b>历史常规价</b>做对比——只有「昨天还收费、今天变 0 元」的，才会被标记为<b>限免</b>；',
-      intro_li3: '价格只是降低但没到免费的，单独归到<b>特价</b>一栏，方便比价；',
-      intro_li4: '所有价格与可用性以苹果商店为准，可能随时变动，<b>下单前请务必在 App Store 内确认</b>。',
-      intro_p4: '所有数据来自 Apple 公开接口，App 图标均直接引用苹果 CDN，不做转存。点击任意 App 即可跳转对应地区的 App Store 详情页。',
       sec_free: '🔓 本体限免',
       sec_deal: '💰 特价打折（降价未免费）',
       sec_iap: '🎮 内购限免',
       region_cn: '中国区',
       region_us: '美国区',
       iap_empty: '内购限免正在累积数据，需连续观察数日才能捕捉「付费→免费」的跳变。',
-      iap_nodata: '该区暂未采集内购数据（美国区需走境外 CI）。',
-      iap_perm_note: '个常驻免费内购（永久 tier-0 赠品，不计入限免）',
+      iap_nodata: '该区暂无内购限免数据。',
+      iap_perm_note: '个常驻免费内购（不计入限免）',
       iap_days: '已免费',
       iap_original: '原价',
       iap_today: '今日起免费',
@@ -50,30 +41,27 @@
       err_box: '数据暂时无法加载，请稍后刷新重试。',
       about_badge: '🍎 关于本站',
       about_h1: '关于苹果限免雷达',
-      about_lead: '苹果限免雷达每天自动扫描中国区与美国区 App Store 的官方价格，把「昨天还收费、今天限时免费」的优质 App 挑出来，附原价对比、用户评分与近 30 天价格走势，帮你省下每一分钱。',
-      intro_p5: 'App 一旦进入限免或特价，只要活动没结束（价格还维持在促销水平），就会一直留在当天的清单里；等价格恢复原价后自动下架——所以你隔几天回来看，好货不会悄悄消失。',
+      about_lead: '苹果限免雷达把中国区与美国区 App Store 的限免和降价好应用整理成每日清单，附上原价、评分和近 30 天价格走势。看到喜欢的，点进去就能去 App Store 领取。',
       about_q_h2: '常见问题',
       about_q1: '<b>限免下载的 App，以后还收费吗？</b>不会。限免期间用 Apple ID 下载后会永久绑定你的账户，以后再下载也免费；卸载重装同样免费。',
       about_q2: '<b>为什么列表里有些 App 标着原价？</b>那是为了方便你判断省了多少——「¥98 ← 免费」表示该 App 原价 ¥98、当前限时免费。',
-      about_q3: '<b>数据多久更新一次？</b>每 6 小时自动更新（北京时间 00:00 / 06:00 / 12:00 / 18:00）；页面加载失败时，点击左上角站名即可立即刷新。',
+      about_q3: '<b>清单多久更新一次？</b>每天更新多次，页面顶部会显示当前这批结果的更新时间；加载失败时点左上角站名即可重新加载。',
       about_note: '⚠️ 本站为非官方独立站点，与 Apple Inc. 无任何隶属关系。所有价格与可用性以 App Store 实时显示为准，本页不构成购买建议。',
       about_dis_h: '免责声明',
-      about_dis_p: '本站价格与可用性来自 Apple 官方接口，可能随时变动；限免/特价活动由开发者设定，本站不构成购买建议。请以下单时 App Store 内显示为准。本站为非官方独立站点，与 Apple Inc. 无任何隶属关系。',
+      about_dis_p: '本站价格与可用性来自 App Store 公开信息，可能随时变动；限免/特价活动由开发者设定，本站不构成购买建议。请以下单时 App Store 内显示为准。本站为非官方独立站点，与 Apple Inc. 无任何隶属关系。',
       ab_what_h: '我们做什么',
-      ab_what_p1: '「苹果限免雷达」是一个专注 App Store 限免与特价的每日信息聚合服务。我们自动扫描苹果中国区与美国区的官方价格，把「昨天还收费、今天限时免费」的优质 App 挑出来，同时标出降幅明显的「特价」App，并附原价对比、用户评分与近 30 天价格走势，帮你用最低成本发现好应用。',
+      ab_what_p1: '「苹果限免雷达」是一份每天更新的 App 限免清单。原本收费的 App 正在免费送、或者降到了很划算的价格，都会出现在这里，并附上原价对比、用户评分和近 30 天价格走势，帮你少花时间、少花冤枉钱。',
       ab_what_p2: '无论你习惯用中国区还是美国区 Apple ID，都能在顶部一键切换，列表、价格与货币会自动刷新——两个商店的好货，一个页面尽收眼底。',
-      ab_method_h: '数据从哪来，怎么挑',
-      ab_method_li1: '广撒网：每日扫描苹果官方全部 22 个分类的「付费榜 Top100」「畅销榜 Top100」以及整体「免费榜 Top200」，合并去重后每区覆盖约 3,900–4,100 款 App，构成监控池；',
-      ab_method_li2: '精核对：用苹果官方接口（iTunes Lookup）逐个回查实时价格与评分，数据源头为 Apple 一手数据，不依赖任何第三方聚合；',
-      ab_method_li3: '判限免：只有「当前售价 0 元、近 30 天曾收费、且连续免费天数不超过 7 天」的 App 才标记为限免——天然覆盖日内闪免与跨天活动，并自动排除长期 / 永久免费的应用；',
-      ab_method_li4: '判特价：当前价低于近 30 天最高价、且降幅达到或超过 50% 的，单独归入「特价」一栏，方便比价；',
-      ab_method_li5: '保质量：仅收录有真实用户评分（评分人数 > 0）的 App；所有 App 图标均直接引用苹果官方 CDN，不做本地转存，点击即跳转对应地区的 App Store 详情页。',
-      ab_update_h: '多久更新一次',
-      ab_update_p: '数据由后台任务每 6 小时自动刷新一次（北京时间 00:00 / 06:00 / 12:00 / 18:00 起跑，单班约 1~3 小时跑完）。页面偶发加载失败时，点击左上角站名即可立即强制刷新。',
-      ab_arch_h: '技术架构',
-      ab_arch_p: '本站是纯静态站点：没有后端服务器、没有数据库，全部页面由构建脚本预生成后通过 Cloudflare Pages 全球 CDN 分发，并在中国大陆设有边缘镜像以优化访问速度；全站强制 HTTPS 加密传输。',
-      home_intro_text: '每天自动扫描苹果官方价格，捕捉「昨天还收费、今天免费领」的降价信号，覆盖中国区与美国区。',
-      home_intro_link: '了解我们怎么挑 →',
+      ab_guide_h: '怎么看这张清单',
+      ab_guide_li1: '「本体限免」：原本收费的 App 现在免费下载，领过之后就一直归你的 Apple ID；',
+      ab_guide_li2: '「特价打折」：价格降了但还没免费，适合种草已久、现在入手划算的应用；',
+      ab_guide_li3: '「内购限免」：App 本体可以免费下载，里面的付费项目正在限时免费；',
+      ab_guide_li4: '点开任意 App，能看到原价、用户评分和近 30 天价格走势，方便判断是不是好时机；',
+      ab_guide_li5: '活动随时可能结束，领取前请以 App Store 里显示的价格为准。',
+      ab_update_h: '清单什么时候更新',
+      ab_update_p: '清单每天更新多次，页面顶部的「更新时间」就是当前这批结果的时间。页面偶尔加载失败时，点左上角站名即可重新加载。',
+      home_intro_text: '中国区与美国区的限免、特价清单都在这里。看到喜欢的，点进详情看原价和价格走势，再去 App Store 领取。',
+      home_intro_link: '限免是什么 →',
       stat_free: '本体限免',
       stat_deal: '特价打折',
       stat_iap: '内购限免',
@@ -111,13 +99,13 @@
       pv_h1: '隐私政策',
       pv_lead: '「苹果限免雷达」（下称「本站」）非常重视你的隐私。本政策说明本站收集哪些信息、如何使用，以及你拥有的选择权。',
       pv_s1h: '一、我们不收集个人信息',
-      pv_s1: '本站为纯静态信息聚合站点：无需注册、无需登录，不设账号系统，不主动收集你的姓名、邮箱、手机号等任何个人信息。',
+      pv_s1: '本站无需注册、无需登录，不设账号系统，不主动收集你的姓名、邮箱、手机号等任何个人信息。',
       pv_s2h: '二、服务器日志',
       pv_s2: '与绝大多数网站一样，托管与 CDN 服务商会记录访问日志（如 IP 地址、浏览器类型、访问时间、所请求页面），仅用于安全防护（防盗链、防攻击、速率限制）与必要的流量统计，不用于用户画像，也不会与第三方共享用于营销目的。',
       pv_s3h: '三、Cookie 与本地存储',
       pv_s3: '本站仅在你的浏览器 localStorage 中保存偏好设置（界面语言、深色模式、地区选择），以便下次访问时保持你的选择。这些数据只存在你自己的设备上，不含任何跟踪标识；清除浏览器数据即可删除。',
       pv_s4h: '四、第三方服务',
-      pv_s4a: '<b>Apple</b>：本站数据来自 App Store 公开接口；点击 App 卡片会跳转到 Apple 的页面，后续受 Apple 隐私政策约束。',
+      pv_s4a: '<b>Apple</b>：价格信息来自 App Store 公开页面；点击 App 卡片会跳转到 Apple 的页面，后续受 Apple 隐私政策约束。',
       pv_s4b: '<b>Google AdSense</b>：本站展示 Google 提供的广告。Google 及其合作伙伴可能使用 Cookie 根据你的访问投放广告；你可以在「Google 广告设置」中关闭个性化广告。',
       pv_s4c: '<b>Cloudflare / 阿里云</b>：为本站提供 CDN 加速与托管服务。',
       pv_s4d: '<b>翻译与二维码</b>：在 App 详情页，若界面语言与 App 原始语言不同，本站会调用 Google 翻译 / MyMemory 接口实时翻译介绍文案；分享用的二维码由 api.qrserver.com 生成。这些请求仅在你查看详情时从你的浏览器发出，本站不留存任何文本或链接。',
@@ -138,7 +126,7 @@
       tm_h1: '使用条款',
       tm_lead: '访问或使用「苹果限免雷达」（下称「本站」）即表示你已阅读并同意本条款；如不同意，请停止使用本站。',
       tm_s1h: '一、服务性质',
-      tm_s1: '本站是免费的信息聚合站点，通过苹果官方公开接口自动汇总 App Store（中国区 / 美国区）的价格变动信息，供个人参考使用。',
+      tm_s1: '本站是免费的 App 信息聚合站点，整理 App Store（中国区 / 美国区）公开的价格信息，供个人参考使用。',
       tm_s2h: '二、信息准确性',
       tm_s2: '限免与特价活动由 App 开发者自行设定，价格与可用性随时可能变动。本站尽力保证数据及时、准确，但不承诺实时无误；<b>一切请以 App Store 内实际显示为准</b>。',
       tm_s3h: '三、非官方声明',
@@ -166,26 +154,17 @@
       logo: 'Apple Freebie Radar',
       nav_about: 'About',
       hero_title: "Today's App Store Freebies",
-      hero_sub: 'We scan Apple’s official prices every day and catch the drop signals — paid yesterday, free today — so you never miss a steal.',
+      hero_sub: 'Paid yesterday, free today — a daily pick of the best App Store freebies and price drops, so you never miss a steal.',
       region_cn: '🇨🇳 China',
       region_us: '🇺🇸 United States',
-      intro_h2: 'What is a "limited-time freebie" and how we pick?',
-      intro_p1: '<b>Limited-time freebie</b> means a developer temporarily makes a paid app free to download — grab it today and it stays free forever, then the price returns. These happen on the App Store daily but are buried among millions of apps, impossible to track by eye.',
-      intro_p2: 'We cover both the <b>China</b> and <b>United States</b> stores: switch from the top menu and the list and prices refresh automatically. Either region, you see the day’s best picks at a glance.',
-      intro_p3: 'Our method is simple and reliable:',
-      intro_li1: 'Every day we scan Apple’s <b>official</b> Top100 Paid and Top100 Grossing across all 22 categories, plus the overall Top200 Free chart; after dedup that’s ~3,900–4,100 apps per region, then we verify each app’s live price via Apple’s official API;',
-      intro_li2: 'We compare against your <b>historical regular price</b> — only apps that were paid yesterday and hit 0 today get flagged as <b>free</b>;',
-      intro_li3: 'Apps that dropped in price but aren’t free go in a separate <b>Deals</b> column for easy comparison;',
-      intro_li4: 'All prices and availability are subject to Apple and may change anytime — <b>always confirm in the App Store before purchasing</b>.',
-      intro_p4: 'All data comes from Apple’s public APIs; app icons link directly to Apple’s CDN, not re-hosted. Tap any app to jump to its App Store page in that region.',
       sec_free: '🔓 App Freebies',
       sec_deal: '💰 Price Drops (reduced price)',
       sec_iap: '🎮 In-App Freebies',
       region_cn: 'China',
       region_us: 'US',
       iap_empty: 'IAP freebie data is still accumulating — it takes several days of observation to catch a paid→free flip.',
-      iap_nodata: 'No IAP data collected for this region yet (US requires an overseas CI runner).',
-      iap_perm_note: 'permanent free IAPs (tier-0 gifts, excluded from freebies)',
+      iap_nodata: 'No IAP freebies for this region yet.',
+      iap_perm_note: 'permanently free IAPs (not counted as freebies)',
       iap_days: 'free for',
       iap_original: 'was',
       iap_today: 'Free since today',
@@ -208,30 +187,27 @@
       err_box: 'Data temporarily unavailable, please refresh and retry.',
       about_badge: '🍎 About',
       about_h1: 'About Apple Freebie Radar',
-      about_lead: 'Apple Freebie Radar scans official App Store prices every day, surfacing apps that went from paid yesterday to free today — with original-price comparison and user ratings.',
-      intro_p5: 'Once an app goes free or discounted, it stays in the daily list as long as the promo lasts (price remains below the regular price); it drops off automatically once the price returns — so good deals won’t quietly disappear when you check back days later.',
+      about_lead: 'Apple Freebie Radar turns the day’s App Store freebies and price drops in China and the US into one easy list, with original prices, ratings and 30-day price trends. See something you like? Tap through and grab it.',
       about_q_h2: 'FAQ',
       about_q1: '<b>Will an app I claimed during a freebie cost money later?</b> No. Downloading during the free window binds it to your Apple ID permanently — future downloads and re-installs stay free.',
       about_q2: '<b>Why do some apps show a struck-through price?</b> So you can see the saving — “$9.99 → Free” means the regular price is $9.99 and it’s free right now.',
-      about_q3: '<b>How often is data updated?</b> Automatically every 6 hours (00:00 / 06:00 / 12:00 / 18:00 Beijing time); if loading fails, click the site name at the top-left to refresh immediately.',
+      about_q3: '<b>How often is the list updated?</b> Several times a day — the update time at the top of the page shows when the current list was prepared. If loading fails, tap the site name at the top-left to reload.',
       about_note: '⚠️ This is an independent, unofficial site with no affiliation to Apple Inc. All prices and availability are subject to the App Store. This page is not purchase advice.',
       about_dis_h: 'Disclaimer',
-      about_dis_p: 'Prices and availability on this site come from Apple’s official API and may change anytime; free/deal events are set by developers and this site is not purchase advice. Always rely on what shows in the App Store at checkout. This is an independent, unofficial site with no affiliation to Apple Inc.',
+      about_dis_p: 'Prices and availability on this site come from publicly available App Store information and may change anytime; free/deal events are set by developers and this site is not purchase advice. Always rely on what shows in the App Store at checkout. This is an independent, unofficial site with no affiliation to Apple Inc.',
       ab_what_h: 'What we do',
-      ab_what_p1: 'Apple Freebie Radar is a daily aggregator focused on App Store limited-time freebies and price drops. We automatically scan Apple’s official China and US store prices, surface apps that went from paid yesterday to free today, flag notable price-drop "Deals", and attach original-price comparison, user ratings and a 30-day price trend — so you can find great apps at the lowest cost.',
+      ab_what_p1: 'Apple Freebie Radar is a daily list of App Store freebies and price drops. Apps that normally cost money but are free right now — or simply cheaper than usual — all show up here, with original prices, user ratings and a 30-day price trend so you can spot a good deal quickly.',
       ab_what_p2: 'Whether you use a China or US Apple ID, switch with one tap at the top — the list, prices and currency refresh automatically. The best picks from both stores, in one place.',
-      ab_method_h: 'Where the data comes from, and how we pick',
-      ab_method_li1: 'Wide net: every day we scan Apple’s official Top100 Paid and Top100 Grossing across all 22 categories, plus the overall Top200 Free chart. After dedup, that’s ~3,900–4,100 apps per region in the monitoring pool;',
-      ab_method_li2: 'Precise check: we re-verify each app’s live price and ratings via Apple’s official API (iTunes Lookup). The data source is Apple’s first-party feed — no third-party aggregator in the middle;',
-      ab_method_li3: 'Freebie rule: an app is flagged as a freebie only if its current price is 0, it was paid within the last 30 days, and it has been free for no more than 7 consecutive days — naturally covering intraday flash-freebies and multi-day runs, while excluding permanently/long-term free apps;',
-      ab_method_li4: 'Deal rule: apps whose current price is below their 30-day high and have dropped 50% or more get their own "Deals" column for easy comparison;',
-      ab_method_li5: 'Quality gate: we only list apps with real user ratings (rating count > 0). All app icons link directly to Apple’s official CDN, not re-hosted; tap to jump to the App Store page in that region.',
-      ab_update_h: 'How often is it updated',
-      ab_update_p: 'A background job refreshes the data automatically every 6 hours (starting 00:00 / 06:00 / 12:00 / 18:00 Beijing time, each run takes about 1-3 hours). If a page fails to load, click the site name at the top-left to force an immediate refresh.',
-      ab_arch_h: 'Technical architecture',
-      ab_arch_p: 'This site is fully static: no backend server, no database. Every page is pre-built by a script and delivered through Cloudflare Pages’ global CDN, with an edge mirror in mainland China for faster access. The entire site enforces HTTPS.',
-      home_intro_text: 'We scan official App Store prices daily to catch the drop signals — paid yesterday, free today — across the China and US stores.',
-      home_intro_link: 'How we pick →',
+      ab_guide_h: 'How to read the list',
+      ab_guide_li1: '"App freebies": apps that normally cost money are free to download now — once claimed, they stay with your Apple ID;',
+      ab_guide_li2: '"Price drops": cheaper than usual but not free — good if you had your eye on one;',
+      ab_guide_li3: '"In-app freebies": the app itself is free to download and its paid extras are on offer;',
+      ab_guide_li4: 'Open any app to see its original price, user ratings and 30-day price trend before deciding;',
+      ab_guide_li5: 'Promos can end anytime — always check the price shown in the App Store before you claim.',
+      ab_update_h: 'When the list is updated',
+      ab_update_p: 'The list is refreshed several times a day. The update time at the top of the page tells you when the current batch was prepared. If a page fails to load, tap the site name at the top-left to reload.',
+      home_intro_text: 'Freebies and price drops from the China and US App Stores, all in one place. Open an app to see its original price and price trend, then grab it in the App Store.',
+      home_intro_link: 'What is a freebie →',
       stat_free: 'App freebies',
       stat_deal: 'Price drops',
       stat_iap: 'IAP freebies',
@@ -269,13 +245,13 @@
       pv_h1: 'Privacy Policy',
       pv_lead: 'Apple Freebie Radar ("this site") takes your privacy seriously. This policy explains what information we collect, how it is used, and the choices you have.',
       pv_s1h: '1. We do not collect personal information',
-      pv_s1: 'This site is a static information aggregator: no sign-up, no login, no account system. We do not collect your name, email, phone number, or any other personal information.',
+      pv_s1: 'This site requires no sign-up and no login, and has no account system. We do not collect your name, email, phone number, or any other personal information.',
       pv_s2h: '2. Server logs',
       pv_s2: "Like most websites, our hosting and CDN providers record access logs (such as IP address, browser type, time of visit, and requested pages), used solely for security protection (anti-hotlinking, anti-abuse, rate limiting) and essential traffic statistics — never for user profiling, and never shared with third parties for marketing.",
       pv_s3h: '3. Cookies and local storage',
       pv_s3: "We only store your preferences (language, dark mode, region) in your browser's localStorage so your choices persist. This data lives on your own device, contains no tracking identifiers, and can be removed anytime by clearing browser data.",
       pv_s4h: '4. Third-party services',
-      pv_s4a: "<b>Apple</b>: data comes from public App Store APIs; tapping an app card takes you to Apple's pages, which are governed by Apple's privacy policy.",
+      pv_s4a: "<b>Apple</b>: price information comes from publicly available App Store pages; tapping an app card takes you to Apple's pages, which are governed by Apple's privacy policy.",
       pv_s4b: '<b>Google AdSense</b>: this site shows ads served by Google. Google and its partners may use cookies to serve ads based on your visits; you can opt out of personalized ads in Google Ads Settings.',
       pv_s4c: '<b>Cloudflare / Aliyun</b>: provide CDN acceleration and hosting for this site.',
       pv_s4d: '<b>Translation &amp; QR code</b>: on an app detail page, if your interface language differs from the app\'s original language, this site calls the Google Translate / MyMemory API to translate the description on the fly; the share QR code is generated by api.qrserver.com. These requests are sent only from your browser when you view the detail page, and this site stores none of the text or links.',
@@ -296,7 +272,7 @@
       tm_h1: 'Terms of Use',
       tm_lead: 'By accessing or using Apple Freebie Radar ("this site"), you agree to these terms. If you do not agree, please stop using the site.',
       tm_s1h: '1. Nature of the service',
-      tm_s1: "This site is a free information aggregator that automatically compiles App Store (China / US) price changes via Apple's official public APIs, for personal reference only.",
+      tm_s1: 'This site is a free app information aggregator that compiles publicly available App Store (China / US) pricing information for personal reference only.',
       tm_s2h: '2. Accuracy of information',
       tm_s2: 'Freebie and deal events are set by app developers and may change at any time. We strive for timely, accurate data but do not guarantee real-time correctness — <b>always rely on what the App Store actually shows</b>.',
       tm_s3h: '3. Unofficial declaration',
@@ -866,7 +842,7 @@
         fillGenres();
         renderFiltered();
         loadIap(region);   // 内购限免：双区切换联动
-        // 独立页兜底：详情(iTunes)比数据先返回时，推荐区块曾渲染为空，这里补一次
+        // 推荐区块兜底渲染
         if (detailApp) {
           var ex = document.getElementById('dtExtra');
           if (ex && !ex.querySelector('.dt-related')) renderRecommend(detailApp, ex);
@@ -1055,8 +1031,8 @@
   }
 
   var jsonpSeq = 0;
-  // JSONP 拉取（iTunes lookup 原生支持 callback=，绕开 CORS，兼容性最好）
-  // 返回：结果对象 / 'NOT_IN_STORE'（接口通但该区无此 App）/ null（网络失败）
+  // 查询 App Store 实时信息
+  // 返回：结果对象 / 'NOT_IN_STORE' / null
   function fetchLookup(id, country) {
     return new Promise(function (resolve) {
       var lang = country === 'cn' ? 'zh_cn' : 'en_us';
@@ -1165,7 +1141,7 @@
   // ===== 自家站点推荐卡（取代原 In-feed 信息流广告位）=====
   // 原 In-feed 谷歌广告位（卡片网格每 10 张插 1 张）改为推荐自家站点，
   // 既保留原页面节奏，又把流量导回自有资产。
-  // 纯静态卡片，不依赖任何第三方广告脚本；彻底规避跨域 iframe 样式不可控的老问题。
+  // 推荐卡片
   // 顺序即轮播顺序：按 PROMO_INTERVAL 依次取用，加/删条目直接改这个数组即可。
   var PROMO_ITEMS = [
     {
@@ -1220,7 +1196,7 @@
   }
 
   // 按固定间隔把推荐卡插入网格：复用原 In-feed 的锚点节奏（每 PROMO_INTERVAL 张内容卡前插 1 张），
-  // 并按 PROMO_ITEMS 顺序轮播；纯静态卡片，无懒加载开销。
+  // 按 PROMO_ITEMS 顺序轮播。
   function schedulePromoCards(grid, cards) {
     if (PROMO_INTERVAL <= 0 || !cards.length) return;
     var k = 0;
@@ -1234,20 +1210,20 @@
   }
 
   // 「同时期的其他限免」区块（独立页最底部）。
-  // 独立页里数据（free-today JSON）与 iTunes 详情是并发请求的，谁先返回不确定；
+  // 独立页渲染时数据到达顺序不固定；
   // 若详情先到，currentData 还是空的，这里就会渲染出空区块。
   // 因此 load() 拿到数据后会再调一次本函数补渲染（内部先清掉旧区块，不会重复）。
   // 独立页尾部广告位已交由 Auto Ads 托管，本函数不再插入手动广告。
   var detailApp = null;   // 当前独立页正在展示的 App
   function renderRecommend(app, extra) {
     if (!app || !extra) return;
-    // 同一页生命周期内只随机一次并缓存：详情页会先后用「iTunes 详情」和「列表数据」渲染两次，
+    // 同一页生命周期内只随机一次并缓存：
     // 每次重新洗牌会导致推荐列表跳动。
     var picked = app.__relPicked;
     if (!picked) {
       var items;
       if (app.rel && app.rel.length) {
-        items = app.rel.slice();   // 优先用生成时内联的轻量推荐，避免详情页再拉整份 JSON
+        items = app.rel.slice();   // 使用已内联的推荐数据
       } else {
         items = samePeriodHTML(app).items;
       }
@@ -1281,7 +1257,7 @@
     if (!body) return;
     if (!panel) detailApp = app;   // 独立页模式：记住当前 App，供 load() 补渲染推荐区块
 
-    // 基础信息（无需网络，价格后续用实时 iTunes 数据覆盖）
+    // 基础信息（价格随后更新）
     var ratingStr = (app.rating && app.rating > 0) ? ('★ ' + (Math.round(app.rating * 10) / 10).toFixed(1)) : '';
     var genreHref = app.genre ? resolvePageUrl('index.html?genre=' + encodeURIComponent(app.genre) + '&region=' + esc(app.region || 'cn')) : '';
     var isIapPage = app.type === 'iap';   // IAP 限免详情页：头部「免费」指内购而非 App 本体
@@ -1315,14 +1291,14 @@
       '<div class="dt-section" id="dtExtra"><div class="dt-loading">' + esc(dict.dt_loading) + '</div></div>';
     body.innerHTML = base;
 
-    // innerHTML 插入的脚本不会执行，这里手动触发一次广告请求
+    // 触发广告请求
     if (!panel) pushAd(body, 'dt-ad');
 
     // 独立页面包屑
     var crumb = document.getElementById('appCrumb');
     if (crumb) crumb.textContent = (app.name || '') + (app.genre ? ' · ' + genreLabel(app.genre) : '');
 
-    // 实时拉 iTunes：当前区（截图/介绍/版本等）+ 对区（现价对比）
+    // 拉取当前区与对区的实时信息
     var other = app.region === 'cn' ? 'us' : 'cn';
     Promise.all([fetchLookup(app.id, app.region), fetchLookup(app.id, other)])
       .then(function (res) {
@@ -1330,7 +1306,7 @@
         var extra = document.getElementById('dtExtra');
         if (!extra) return;
 
-        // 头部价格用 iTunes 实时值覆盖快照：原价划掉 + 现价/免费（已恢复原价则不划）
+        // 更新头部价格显示
         // IAP 详情页跳过：头部「免费」指内购，App 本体价格在下方两区对比里看
         var pe = document.getElementById('dtPrice'), oe = document.getElementById('dtOld');
         var live = (self && typeof self.price === 'number') ? self.price : null;
@@ -1403,7 +1379,7 @@
         // 同类推荐 + 同时期的其他限免（后者复用首页卡片，置于页面最底部）
         extra.innerHTML = html;
         renderRecommend(app, extra);
-        // 介绍原文语言与页面语言不一致 → 自动机器翻译（段落级缓存，失败保留原文）
+        // 介绍语言与页面语言不一致时翻译，失败保留原文
         var descEl = extra.querySelector('.dt-desc');
         if (descEl && desc) {
           var needTr = (CURRENT_LANG === 'en' && cjkRatio(desc) > 0.15) ||
@@ -1440,7 +1416,7 @@
       '<span class="dt-cr-price">' + price + '</span></div>';
   }
 
-  // ===== 应用介绍自动翻译（免费接口 + localStorage 缓存 + 失败回退原文） =====
+  // ===== 应用介绍自动翻译 =====
   function cjkRatio(s) {
     var cjk = (s.match(/[\u4e00-\u9fff]/g) || []).length;
     return cjk / Math.max(1, s.replace(/\s/g, '').length);
@@ -1475,7 +1451,7 @@
       });
     return g.catch(function () { return m; });
   }
-  // 按 UTF-8 字节切分（MyMemory 免费接口单请求上限 ~500 字节），避免在多字节字符中途截断
+  // 按 UTF-8 字节切分，避免在多字节字符中途截断
   function splitByBytes(text, maxBytes) {
     var pieces = [], cur = '', curBytes = 0;
     for (var i = 0; i < text.length; i++) {
@@ -1488,7 +1464,7 @@
     return pieces;
   }
 
-  // 整段介绍按段落、再按字节拆分后并行翻译（带 localStorage 缓存、失败回退原文）
+  // 按段落拆分后翻译，失败保留原文
   function translateDesc(text, targetLang) {
     var sl = cjkRatio(text) > 0.15 ? 'zh' : 'en';
     var tl = targetLang === 'en' ? 'en' : 'zh';
@@ -1564,8 +1540,7 @@
           var qrCap = esc(dict.dt_qr);
           var qrHint = esc(dict.dt_close_hint);
           var qrImg = '';
-          // 优先本地生成二维码（详情页已加载 assets/vendor/qrcode.min.js），
-          // 去掉 api.qrserver.com 这个大陆不可控的第三方依赖；库不可用时回退到第三方接口
+          // 优先本地生成二维码；库不可用时回退
           if (window.QRCode) {
             try {
               var qrHolder = document.createElement('div');

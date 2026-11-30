@@ -34,15 +34,12 @@
   <link rel="stylesheet" href="assets/css/style.css?v=dea370df72" />
 
   <!--SHARED_SECURITY_START-->
-  <!-- HTTPS 优先：http 输入一律跳 https（服务器 80 端口受阿里云合规拦截，nginx 的 301 可能发不出去，这里用 JS 兜底） -->
   <script>
     if (location.protocol === 'http:') {
       location.replace('https://' + location.host + location.pathname + location.search + location.hash);
     }
   </script>
-  <!-- HSTS：告诉浏览器一年只允许用 https 访问本站，从源头杜绝明文 http -->
   <meta http-equiv="Strict-Transport-Security" content="max-age=31536000; includeSubDomains" />
-
   <!--SHARED_SECURITY_END-->
 </head>
 <body>
@@ -68,7 +65,7 @@
 
     <section class="intro">
       <h2 data-i18n="tm_s1h">一、服务性质</h2>
-      <p data-i18n="tm_s1">本站是免费的信息聚合站点，通过苹果官方公开接口自动汇总 App Store（中国区 / 美国区）的价格变动信息，供个人参考使用。</p>
+      <p data-i18n="tm_s1">本站是免费的 App 信息聚合站点，整理 App Store（中国区 / 美国区）公开的价格信息，供个人参考使用。</p>
 
       <h2 data-i18n="tm_s2h">二、信息准确性</h2>
       <p data-i18n="tm_s2">限免与特价活动由 App 开发者自行设定，价格与可用性随时可能变动。本站尽力保证数据及时、准确，但不承诺实时无误；<b>一切请以 App Store 内实际显示为准</b>。</p>
