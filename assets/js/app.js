@@ -1162,7 +1162,7 @@
       icon: '🍎',
       title: '美区 Apple ID 指南',
       desc: '想装美区限免 App？先备一个美区 Apple ID。',
-      url: 'https://nickyam.com/blog/apple-us-account-share/',
+      url: 'https://nickyam.com/apple/',
       tag: '实用教程'
     },
     {
