@@ -22,6 +22,14 @@ IAP 价格历史采集器（P1）—— 内购限免的正式数据源
         从第 2 次采集起可捕获「付费→0」跳变；观察数日稳定性后，
         永久免费项（ever_paid=False）自动归入「常驻免费」，不再污染限免 feed。
 
+同日翻转留证（2026-12-02 A 修复）：
+  内购在同一天被首次观测到付费价、随后又转 0 时，changes 以北京日为键，后到的
+  0 会覆盖当天早些时候的付费价，只剩 first_price 残留付费价——与「订阅免费试用」
+  误报的指纹完全相同，真限免会被付费轨迹校验误杀。现把被覆盖的付费价另存到
+  rec.same_day_paid = [[date, price], ...]，detect_events 与 changes 中的付费价
+  同等采信，last_paid_price 也从这里取。存量记录没有该字段，仍按旧规则拒绝，
+  不做回填——避免把历史试用期误报一并放回事件流。
+
 CI 注意：本采集器产出的 data/iap-*.json 由 daily.yml 的「Commit & push」统一
          git add（PATHS 已列全），不再有独立的 iap.yml。改产出文件名时必须
          同步改 daily.yml 与 daily-full.yml 两处 PATHS，否则「已改未暂存」
@@ -45,7 +53,7 @@ import sys, os, re, json, html, time, argparse, urllib.request
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from iap_probe import fetch, parse_iap, is_free, is_trial_iap  # noqa: E402
+from iap_probe import fetch, parse_iap, is_free, is_trial_iap, IAP_PRICE_RE  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -215,6 +223,26 @@ def fetch_with_retry(url, region, tries=3):
     return None, last
 
 
+def _is_paid_price(price):
+    """是否「明确观测到的付费价」：— / 未知 / 0 价都不算付费轨迹证据。"""
+    p = (price or "").strip()
+    return bool(IAP_PRICE_RE.match(p)) and not is_free(p)
+
+
+def _last_paid_price(rec):
+    """最近一次付费价：changes 与 same_day_paid 合并，按日期取最新（同日优先留证）。"""
+    candidates = []
+    for d, p in (rec.get("changes") or {}).items():
+        if _is_paid_price(p):
+            candidates.append((str(d), 0, p))
+    for d, p in (rec.get("same_day_paid") or []):
+        if _is_paid_price(p):
+            candidates.append((str(d), 1, p))
+    if not candidates:
+        return rec.get("first_price") or ""
+    return max(candidates)[2]
+
+
 def update_history(hist, region, app_id, app_name, today, iaps):
     items = hist["items"]
     for (name, price) in iaps:
@@ -236,6 +264,15 @@ def update_history(hist, region, app_id, app_name, today, iaps):
             continue
         # 已存在：仅在价格变化时记录
         if rec["last_price"] != price:
+            # 同日先付费后免费：changes 以日期为键，后到的 0 会覆盖当天早些时候的
+            # 付费价，使真限免看起来像「订阅免费试用」误报（changes 全 0）。
+            # 把被覆盖的价另存 same_day_paid，detect_events 与 changes 同等采信。
+            prev_today = rec["changes"].get(today)
+            if free and _is_paid_price(prev_today):
+                trace = rec.setdefault("same_day_paid", [])
+                entry = [today, prev_today]
+                if entry not in trace:
+                    trace.append(entry)
             rec["changes"][today] = price
             rec["last_change_date"] = today
             rec["last_date"] = today
@@ -269,9 +306,14 @@ def detect_events(hist, region, today):
         #   实测误报样本：Currency Pro(cn/us)、Offline Pages Pro、永久会员、
         #   Bonus Workout Pack 1~4(us)。故 changes 中查不到任何付费价的一律不认。
         #   常驻免费（permanent）条目本就一直 0、由 permanent_free 标记区分，不受此约束。
+        #   2026-12-02 补充：同日首次发现付费价后转 0 的真限免，付费价被 changes[date]
+        #   覆盖，另有 same_day_paid 留证（见 update_history），此处同等采信；存量记录
+        #   无该字段仍按旧规则拒绝，不回填，避免放回历史试用期误报。
         if not permanent:
             changes = rec.get("changes") or {}
-            if not any(not is_free(p) for p in changes.values()):
+            paid_ok = any(_is_paid_price(p) for p in changes.values()) or any(
+                _is_paid_price(p) for _, p in (rec.get("same_day_paid") or []))
+            if not paid_ok:
                 continue                  # 从未观测到付费价 → 试用期价格误报
         entry = {
             "app_id": rec["app_id"], "app_name": rec.get("app_name", ""),
@@ -295,8 +337,7 @@ def detect_events(hist, region, today):
                 "iap": rec["name"], "price": rec["last_price"],
                 "free_since": fs, "days_free": d_free,
                 "last_paid_date": rec.get("last_paid_date"),
-                "last_paid_price": (list(rec["changes"].values())[-2]
-                                    if len(rec["changes"]) >= 2 else rec["first_price"]),
+                "last_paid_price": _last_paid_price(rec),
                 "url": f"https://apps.apple.com/{region}/app/id{rec['app_id']}",
             })
     return events, current_free
@@ -529,8 +570,45 @@ def selftest():
     events, cur = detect_events(fake, "cn", "2026-10-22")
     assert any(e["iap"] == "礼包A" for e in events), "应检测到 礼包A 限免事件"
     assert not any(e["iap"] == "常驻免费" for e in events), "永久免费不应进事件"
+
+    # 同日翻转（2026-12-02 A 修复）：changes[today] 被 0 覆盖，靠 same_day_paid 留证。
+    same_day = {"meta": {}, "items": {
+        "456::终身会员": {
+            "app_id": "456", "app_name": "同日测试", "name": "终身会员",
+            "region": "cn", "first_date": "2026-12-02", "first_price": "¥12.00",
+            "last_date": "2026-12-02", "last_price": "¥0.00",
+            "last_change_date": "2026-12-02", "ever_paid": True,
+            "last_paid_date": "2026-12-02", "free_since": "2026-12-02",
+            "changes": {"2026-12-02": "¥0.00"},
+            "same_day_paid": [["2026-12-02", "¥12.00"]],
+        },
+        # 误报指纹：first_price 付费但 changes 全 0、无同日留证 → 仍必须拒绝
+        "456::Yearly": {
+            "app_id": "456", "app_name": "同日测试", "name": "Yearly",
+            "region": "cn", "first_date": "2026-12-02", "first_price": "¥98.00",
+            "last_date": "2026-12-02", "last_price": "¥0.00",
+            "last_change_date": "2026-12-02", "ever_paid": True,
+            "last_paid_date": "2026-12-02", "free_since": "2026-12-02",
+            "changes": {"2026-12-02": "¥0.00"},
+        },
+    }}
+    ev2, _ = detect_events(same_day, "cn", "2026-12-02")
+    assert any(e["iap"] == "终身会员" and e["last_paid_price"] == "¥12.00"
+               for e in ev2), "同日付费→免费应被识别，且原价取 same_day_paid"
+    assert not any(e["iap"] == "Yearly" for e in ev2), "无付费轨迹的误报指纹仍须拒绝"
+
+    # 端到端：update_history 先记付费、同日再记 0，应自动留下 same_day_paid
+    h = {"meta": {}, "items": {}}
+    update_history(h, "cn", "789", "同日采集", "2026-12-02", [("终身会员", "¥6.00")])
+    update_history(h, "cn", "789", "同日采集", "2026-12-02", [("终身会员", "¥0.00")])
+    assert h["items"]["789::终身会员"]["same_day_paid"] == [["2026-12-02", "¥6.00"]]
+    ev3, _ = detect_events(h, "cn", "2026-12-02")
+    assert any(e["app_id"] == "789" and e["last_paid_price"] == "¥6.00"
+               for e in ev3), "采集器写入的同日留证应能进入事件流"
+
     check_pool_capacity()
-    print("SELFTEST PASS：付费→免费 被正确识别为限免事件；永久免费被正确排除。")
+    print("SELFTEST PASS：付费→免费被识别为限免事件；同日翻转留证生效；"
+          "永久免费与无付费轨迹误报被正确排除。")
 
 
 def main():

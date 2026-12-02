@@ -21,7 +21,7 @@
 2. **data JSON 的 schema 是三方契约，改前必须同步**
    以下文件的结构被 generate.py 和前端 assets/js/app.js 读取，改动前必须三方同步：
    - `history-{region}.json`：永久 App 库，条目含 h(每日快照)/ec(曾收费)/mx/anchor/first/last/miss。
-   - `iap-history-{region}.json`：复合键 `app_id::iap_name`；changes 仅记变价日；meta 里写播种心跳 seed_last_ok/seed_last_fail（check_seed_health 依赖）。
+   - `iap-history-{region}.json`：复合键 `app_id::iap_name`；changes 仅记变价日；可选 `same_day_paid = [[date, price], ...]` 存「同日付费→0 被 changes[date] 覆盖」的付费价（2026-12-02 A 修复，detect_events 与 changes 同等采信；存量无该字段仍拒绝，不回填）；meta 里写播种心跳 seed_last_ok/seed_last_fail（check_seed_health 依赖）。
    - `iap-free-{region}.json`：events 数组；**page 字段由 generate.py 回写**，采集器不要自己写 page（时序会导致首页卡片回退 App Store 外链）。
    - `iap-current-free-{region}.json`：items 数组。
    - `iap-presence-{region}.json`：items = {app_id: {has_iap, checked}}。
