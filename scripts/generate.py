@@ -30,10 +30,13 @@ App Store 限免清单生成器（支持 cn 中国区 / us 美国区）
 - 所有数据来自 Apple 官方，图标直接引用苹果 CDN，不转存。
 - 调度：GitHub Actions 每 6 小时跑常规班次（榜单 + 促销中 App，快）；
   每日一班 --full 全量回查（抓长尾/掉榜 App）；Cloudflare 自动部署、阿里云镜像每 6 小时同步。
-- 页面生产总入口：本体限免/特价独立页与「内购限免」独立页（type=iap，数据源
-  data/iap-free-{country}.json，由 iap_collector 独写）均由本脚本生成、清理、
-  打戳、收 sitemap——全站唯一写页人（2026-10-23 D 架构；反斗限免种子器退化为
-  纯 history 播种，第三方 API 脱离页面生产关键路径）。
+- 页面生产总入口：本体限免/特价独立页与「内购限免」独立页（type=iap）均由本脚本
+  生成、清理、打戳、收 sitemap——全站唯一写页人（2026-10-23 D 架构；反斗限免
+  种子器退化为纯 history 播种，第三方 API 脱离页面生产关键路径）。2026-12-08 起
+  IAP 页的数据源不只有 data/iap-free-{country}.json 的「付费→0 事件」：首页
+  「内购限免」板块还会展示 data/iap-current-free-{country}.json 里
+  permanent_free=false 的条目（事件超过 7 天窗口后仍免费），这些卡片同样要有
+  独立页，否则前端因 page 缺失退化成 App Store 外链。
 """
 import json
 import os
@@ -63,6 +66,9 @@ GENRE_IDS = [
     6010, 6011, 6012, 6013, 6014, 6015, 6016, 6017, 6018, 6019,
     6020, 6021,
 ]
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from iap_collector import _last_paid_price  # noqa: E402  单一信源：付费轨迹/同日留证的取价逻辑
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -186,6 +192,49 @@ def load_iap_events(country):
     return evs if isinstance(evs, list) else None
 
 
+def load_iap_current_free(country):
+    """首页「内购限免」板块实际展示的非永久免费条目（与前端 loadIap 的 curNonPerm 同口径）。
+
+    permanent_free=true 的常驻免费内购不进板块，也不为其生成独立页。
+    """
+    p = os.path.join(DATA_DIR, f"iap-current-free-{country}.json")
+    if not os.path.exists(p):
+        return []
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return []
+    items = d.get("items")
+    if not isinstance(items, list):
+        return []
+    return [x for x in items
+            if str(x.get("app_id") or "") and not x.get("permanent_free")
+            and (x.get("rating") or 0) > 0]
+
+
+def load_iap_history(country):
+    """读取 iap-history 复合键，用于给「非事件但仍免费」的条目补原价与免费起始日。"""
+    p = os.path.join(DATA_DIR, f"iap-history-{country}.json")
+    if not os.path.exists(p):
+        return {}
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        items = d.get("items")
+        return items if isinstance(items, dict) else {}
+    except Exception:
+        return {}
+
+
+def _days_since(date_str, today):
+    try:
+        return max(0, (datetime.date.fromisoformat(today) -
+                       datetime.date.fromisoformat(date_str)).days)
+    except Exception:
+        return 0
+
+
 def load_iap_presence(country):
     """读取「该 App 是否含内购」标记：data/iap-presence-{country}.json（probe_iap_presence.py 独写）。
 
@@ -252,9 +301,12 @@ def write_iap_pages(country, today, rel_pool=None):
     rel_pool：当期本体限免/特价条目（已排序），用于给 IAP 页也内联一份
     「同时期的其他限免」推荐 —— 之前只有本体页有，IAP 页底部是空的。
 
-    数据源：data/iap-free-{country}.json。事件已由 iap_collector 经 iTunes lookup
-    富化（评分/图标/开发者/分类，无评分事件在采集端已剔除），同一 App 多个内购
-    限免 → 一个页面聚合展示（iap_items）。
+    数据源：① data/iap-free-{country}.json 的付费→0 事件；② 首页实际展示但已
+    超出 7 天事件窗口的 data/iap-current-free-{country}.json 非永久免费条目
+    （2026-12-08 补，否则这些卡片点进去只能跳 App Store）。事件已由 iap_collector
+    经 iTunes lookup 富化（评分/图标/开发者/分类，无评分在采集端已剔除）；非事件
+    条目的原价与免费起始日从 iap-history 的复合键取。同一 App 多个内购 → 一个页面
+    聚合展示（iap_items）。
 
     架构（2026-10-23 D 方案，用户拍板）：generate 是全站唯一写页人——本体页、
     IAP 页、过期清理、资源戳、sitemap 全部在此收口；反斗限免种子器退化为纯
@@ -268,12 +320,38 @@ def write_iap_pages(country, today, rel_pool=None):
     events = load_iap_events(country)
     if events is None:
         return 0, None
+    # 首页 feed = events + current_free 的非永久免费条目（前端 loadIap 同口径），
+    # 两者都出独立页，否则事件过期后卡片只能回退 App Store 外链。
+    feed, seen = [], set()
+    for e in events:
+        aid = str(e.get("app_id") or "")
+        if not aid:
+            continue
+        seen.add((aid, e.get("iap") or ""))
+        x = dict(e)
+        x["_is_event"] = True
+        feed.append(x)
+    hist = load_iap_history(country)
+    for c in load_iap_current_free(country):
+        aid = str(c.get("app_id") or "")
+        key = (aid, c.get("iap") or "")
+        if not aid or key in seen:
+            continue
+        seen.add(key)
+        rec = hist.get(f"{aid}::{c.get('iap') or ''}") or {}
+        x = dict(c)
+        x["_is_event"] = False
+        x["last_paid_price"] = _last_paid_price(rec) if rec else ""
+        fs = rec.get("free_since") or ""
+        x["free_since"] = fs
+        x["days_free"] = _days_since(fs, today) if fs else 0
+        feed.append(x)
     with open(PAGE_TEMPLATE, encoding="utf-8") as f:
         tpl = f.read()
     os.makedirs(APP_DIR, exist_ok=True)
 
     by_app, order = {}, []
-    for e in events:
+    for e in feed:
         aid = str(e.get("app_id") or "")
         if not aid:
             continue
@@ -289,20 +367,23 @@ def write_iap_pages(country, today, rel_pool=None):
         name = evs[0].get("app_name") or f"App {aid}"
         iap_names = [x.get("iap") or "" for x in evs]
         iap_disp = "、".join(iap_names[:3]) + ("…" if len(iap_names) > 3 else "")
+        # 事件（付费→0，≤7 天）才叫「限时免费」；超过事件窗口仍在挂的条目
+        # 只称「当前免费」，避免读者误以为马上恢复原价。
+        promo = "限时免费" if any(x.get("_is_event") for x in evs) else "当前免费"
         if len(evs) == 1:
-            title = "%s 内购「%s」限时免费 · 苹果限免雷达" % (name, iap_names[0])
+            title = "%s 内购「%s」%s · 苹果限免雷达" % (name, iap_names[0], promo)
         else:
-            title = "%s 内购限时免费（%d 项）· 苹果限免雷达" % (name, len(evs))
+            title = "%s 内购%s（%d 项）· 苹果限免雷达" % (name, promo, len(evs))
         orig = next((x.get("last_paid_price") for x in evs
                      if x.get("last_paid_price") and x["last_paid_price"] != "—"), "")
         fs = min((x.get("free_since") or today) for x in evs)
         days = max((x.get("days_free") or 0) for x in evs)
         if orig:
-            desc = "%s 的内购项目「%s」原价 %s，现在限时免费（自 %s 起）。附 App 介绍、截图与中美两区价格对比。" % (
-                name, iap_disp, orig, fs)
+            desc = "%s 的内购项目「%s」原价 %s，现在%s（自 %s 起）。附 App 介绍、截图与中美两区价格对比。" % (
+                name, iap_disp, orig, promo, fs)
         else:
-            desc = "%s 的内购项目「%s」现在限时免费（自 %s 起）。附 App 介绍、截图与中美两区价格对比。" % (
-                name, iap_disp, fs)
+            desc = "%s 的内购项目「%s」现在%s（自 %s 起）。附 App 介绍、截图与中美两区价格对比。" % (
+                name, iap_disp, promo, fs)
         page_rel = "app/%s-%s.html" % (country, aid)
         item = {
             "id": aid, "name": name,
@@ -391,41 +472,48 @@ def cleanup_iap_pages(country, keep_pages):
 
 
 def backfill_iap_page_fields(country):
-    """IAP 独立页由 write_iap_pages 生成，但 iap-free feed 的 page 字段此前由采集器在
-    「生成页面之前」的窗口期以 os.path.exists 判定写入——新事件或采集早于出页的时段
-    page 为 null，导致前端 iapCard 退化为 App Store 外链（首页部分卡片点击直跳 App Store）。
+    """出页后回写 IAP feed 的 page 指针，避免首页卡片退化为 App Store 外链。
 
-    此处统一在出页之后回写 page：凡磁盘上存在对应 app/{country}-{id}.html 即补上 page
-    指针（幂等），页已被清理（促销结束/无评分剔除）则清除指针。仅依赖磁盘状态，
-    不改动价格/事件等业务数据。
+    采集器在「生成页面之前」用 os.path.exists 判 page，新条目必然为 null；此处统一
+    按磁盘状态幂等补齐。2026-12-08 起同时处理：
+      · iap-free-{country}.json 的 events（付费→0 事件）
+      · iap-current-free-{country}.json 里 permanent_free=false 且有评分的条目
+        （首页实际展示，事件过期后也无 page 的老条目）
+    常驻免费（permanent_free=true）不进板块，不在此补指针。页被清理则清除指针。
+    只写 page，不碰价格/事件等业务数据。
     """
-    p = os.path.join(DATA_DIR, "iap-free-%s.json" % country)
-    if not os.path.exists(p):
-        return
-    try:
-        with open(p, encoding="utf-8") as f:
-            d = json.load(f)
-    except Exception as e:
-        print("[warn] backfill_iap_page_fields 读取失败: %s" % e)
-        return
-    events = d.get("events") or []
-    changed = False
-    for e in events:
-        aid = str(e.get("app_id") or "")
-        if not aid:
+    targets = [("iap-free-%s.json" % country, "events", False),
+               ("iap-current-free-%s.json" % country, "items", True)]
+    for name, key, skip_permanent in targets:
+        p = os.path.join(DATA_DIR, name)
+        if not os.path.exists(p):
             continue
-        page_rel = "app/%s-%s.html" % (country, aid)
-        if os.path.exists(os.path.join(BASE_DIR, page_rel)):
-            if e.get("page") != page_rel:
-                e["page"] = page_rel
+        try:
+            with open(p, encoding="utf-8") as f:
+                d = json.load(f)
+        except Exception as e:
+            print("[warn] backfill_iap_page_fields 读取失败(%s): %s" % (name, e))
+            continue
+        entries = d.get(key) or []
+        changed = False
+        for e in entries:
+            if skip_permanent and (e.get("permanent_free") or (e.get("rating") or 0) <= 0):
+                continue
+            aid = str(e.get("app_id") or "")
+            if not aid:
+                continue
+            page_rel = "app/%s-%s.html" % (country, aid)
+            if os.path.exists(os.path.join(BASE_DIR, page_rel)):
+                if e.get("page") != page_rel:
+                    e["page"] = page_rel
+                    changed = True
+            elif e.get("page"):
+                del e["page"]
                 changed = True
-        elif e.get("page"):
-            del e["page"]
-            changed = True
-    if changed:
-        with open(p, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False, sort_keys=False, separators=(",", ":"))
-        print("[ok] backfill IAP page 字段: iap-free-%s.json (%d 事件)" % (country, len(events)))
+        if changed:
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False, sort_keys=False, separators=(",", ":"))
+            print("[ok] backfill IAP page 字段: %s (%d 条)" % (name, len(entries)))
 
 
 def write_sitemap():
