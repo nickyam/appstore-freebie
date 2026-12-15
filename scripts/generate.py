@@ -55,6 +55,8 @@ APP_PAGE_MAX_AGE_DAYS = 365   # 独立页超过该天数且不在当期清单 �
 HISTORY_MAX_ENTRIES = 50000   # 永久库软上限，超出时淘汰最早建档且非当期限免/特价的条目
 LONG_FREE_DAYS = 7       # 连续为 0 超过该天数 → 不再算限时免费
 DEAL_DROP_PCT = 0.50    # 降价判定：降幅 ≥ 50%（相对历史最高价）
+MIN_FREE_RATING = 3.0   # 本体限免收录门槛：App Store 评分 ≥ 3.0（2026-12-15）
+MIN_DEAL_RATING = 3.9   # 特价打折收录门槛：App Store 评分 ≥ 3.9（2026-12-15）
 HISTORY_CAP = 120       # 每 App 保留的每日价格快照上限（用于曲线），标量基线永久保存
 DELIST_MISS = 3         # 连续 N 次 lookup 查不到（下架）→ 从库删除
 REL_POOL_SIZE = 18      # 详情页「同时期的其他限免」烘焙池大小；前端每次访问随机抽 6 个展示
@@ -1089,8 +1091,9 @@ def main():
                 is_deal = True
 
         if is_free or is_deal:
-            # 规则：无用户评分（评论）的应用不收录到限免/特价清单
-            if not rating:
+            # 收录评分门槛：本体限免 ≥ MIN_FREE_RATING(3.0)，特价打折 ≥ MIN_DEAL_RATING(3.9)
+            # （无评分 rating=0 同样被挡下，与「无评分不收录」一致）
+            if rating < (MIN_FREE_RATING if is_free else MIN_DEAL_RATING):
                 continue
             if is_free:
                 newly = (cur == 0 and prev > 0)            # 本轮/本日新触发（限免）
