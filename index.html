@@ -85,6 +85,10 @@
       </div>
       <div class="date-line" id="dateLine">数据加载中…</div>
       <div class="stats" id="statsBar">
+        <a class="stat" href="#sec-iap" title="跳到内购限免列表">
+          <div class="stat-num" id="statIap">0</div>
+          <div class="stat-label" data-i18n="stat_iap">内购限免</div>
+        </a>
         <a class="stat" href="#sec-free" title="跳到本体限免列表">
           <div class="stat-num" id="statFree">0</div>
           <div class="stat-label" data-i18n="stat_free">本体限免</div>
@@ -92,10 +96,6 @@
         <a class="stat" href="#sec-deal" title="跳到特价打折列表">
           <div class="stat-num" id="statDeal">0</div>
           <div class="stat-label" data-i18n="stat_deal">特价打折</div>
-        </a>
-        <a class="stat" href="#sec-iap" title="跳到内购限免列表">
-          <div class="stat-num" id="statIap">0</div>
-          <div class="stat-label" data-i18n="stat_iap">内购限免</div>
         </a>
         <div class="stat">
           <div class="stat-num" id="statSaved">¥0</div>
@@ -109,6 +109,12 @@
       <a href="about.html" data-i18n="home_intro_link">限免是什么 →</a>
     </div>
 
+    <div class="section-title" id="sec-iap">
+      <h2><span data-i18n="sec_iap">🎮 内购限免</span></h2>
+      <span class="count free" id="iapFreeCount">0</span>
+    </div>
+    <div id="iapFreeList"><div class="loading" data-i18n="loading">加载中…</div></div>
+
     <div class="section-title" id="sec-free">
       <h2 data-i18n="sec_free">🔓 本体限免</h2>
       <span class="count free" id="freeCount">0</span>
@@ -120,12 +126,6 @@
       <span class="count deal" id="dealCount">0</span>
     </div>
     <div id="dealList"><div class="loading" data-i18n="loading">加载中…</div></div>
-
-    <div class="section-title" id="sec-iap">
-      <h2><span data-i18n="sec_iap">🎮 内购限免</span></h2>
-      <span class="count free" id="iapFreeCount">0</span>
-    </div>
-    <div id="iapFreeList"><div class="loading" data-i18n="loading">加载中…</div></div>
   </main>
 
   <footer class="site-footer">
