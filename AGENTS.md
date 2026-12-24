@@ -21,14 +21,14 @@
 2. **data JSON 的 schema 是三方契约，改前必须同步**
    以下文件的结构被 generate.py 和前端 assets/js/app.js 读取，改动前必须三方同步：
    - `history-{region}.json`：永久 App 库，条目含 h(每日快照)/ec(曾收费)/mx/anchor/first/last/miss。
-   - `iap-history-{region}.json`：复合键 `app_id::iap_name`；changes 仅记变价日；可选 `same_day_paid = [[date, price], ...]` 存「同日付费→0 被 changes[date] 覆盖」的付费价（2026-12-02 A 修复，detect_events 与 changes 同等采信；存量无该字段仍拒绝，不回填）；meta 里写播种心跳 seed_last_ok/seed_last_fail（check_seed_health 依赖）。
-   - `iap-free-{region}.json`：events 数组；**page 字段由 generate.py 回写**，采集器不要自己写 page（时序会导致首页卡片回退 App Store 外链）。
-   - `iap-current-free-{region}.json`：items 数组；首页展示的 `permanent_free=false` 条目同样由 generate.py 在出页后回写可选 `page` 字段（2026-12-08，否则卡片会退化为 App Store 外链）；IAP 独立页数据源 = 本文件的非永久免费条目 ∪ `iap-free-*` 事件。
+   - `iap-history-{region}.json`：复合键 `app_id::iap_name`；changes 仅记变价日；可选 `same_day_paid = [[date, price], ...]` 存「同日付费→0 被 changes[date] 覆盖」的付费价（2026-12-02 A 修复，detect_events 与 changes 同等采信；存量无该字段仍拒绝，不回填）；2026-12-24 B 修复起，`seed_iap_from_apprcn.py` 播种改为合并保留既有 changes/same_day_paid/free_since（不再整键删除重建），且播种日/告警日统一北京日，同日碰撞也走 same_day_paid；meta 里写播种心跳 seed_last_ok/seed_last_fail（check_seed_health 依赖）。
+   - `iap-free-{region}.json`：events 数组（付费→0 事件，≤7 天窗口）；**page 字段由 generate.py 回写**，采集器不要自己写 page（时序会导致首页卡片回退 App Store 外链）。2026-12-24 A 修复：首页「内购限免」板块只展示本文件事件，IAP 独立页与 page 回填同口径。
+   - `iap-current-free-{region}.json`：items 数组（当前所有免费内购快照，含 permanent_free 标记）；**不再直接驱动首页板块**（窗口外非永久条目是僵尸，2026-12-24 A 修复后前端不合并），`since` 取真实 free_since（缺失回退 last_date）；残留 page 指针由 generate 清理。
    - `iap-presence-{region}.json`：items = {app_id: {has_iap, checked}}。
    - `free-today-{region}.json`：date/country/generated_at/freebies/deals；每条含 rel/series/phistory/has_iap/page。
 
 3. **时间一律以北京时间（UTC+8）翻日**
-   generate.py 用 `bj_today()`、iap_collector 用 `UTC+8` 计算"今天"；不能用 runner 的 UTC（否则用户在北京时间下午才看到"今天"更新）。历史日期键切到北京日后用绝对重算，不损坏数据。
+   generate.py 用 `bj_today()`、iap_collector 用 `UTC+8` 计算"今天"、seed_iap_from_apprcn 用 `BJ_TZ`（2026-12-24 B 修复，告警日期也按北京日）；不能用 runner 的 UTC（否则用户在北京时间下午才看到"今天"更新）。历史日期键切到北京日后用绝对重算，不损坏数据。
 
 4. **判定规则不可改坏**
    - 限免：当前价=0 且 曾收费(ec) 且 连续免费天数 ≤ 7（LONG_FREE_DAYS）。

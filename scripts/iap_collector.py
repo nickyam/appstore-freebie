@@ -243,6 +243,26 @@ def _last_paid_price(rec):
     return max(candidates)[2]
 
 
+def record_price_change(rec, date, price):
+    """把某日价格写入 changes，并把「同日先付费后免费」被覆盖的付费价留证到 same_day_paid。
+
+    播种器（seed_iap_from_apprcn）与采集器（update_history）共用此函数，避免两边
+    各写一套导致同日翻转证据再次丢失。返回是否有价格变化。
+    """
+    changes = rec.setdefault("changes", {})
+    prev = changes.get(date)
+    if prev == price:
+        return False
+    if prev is not None and _is_paid_price(prev) and is_free(price):
+        # 同一天先记了付费价、后记 0 价：changes 以日期为键只能存一个，付费价另存留证
+        trace = rec.setdefault("same_day_paid", [])
+        entry = [date, prev]
+        if entry not in trace:
+            trace.append(entry)
+    changes[date] = price
+    return True
+
+
 def update_history(hist, region, app_id, app_name, today, iaps):
     items = hist["items"]
     for (name, price) in iaps:
@@ -266,14 +286,9 @@ def update_history(hist, region, app_id, app_name, today, iaps):
         if rec["last_price"] != price:
             # 同日先付费后免费：changes 以日期为键，后到的 0 会覆盖当天早些时候的
             # 付费价，使真限免看起来像「订阅免费试用」误报（changes 全 0）。
-            # 把被覆盖的价另存 same_day_paid，detect_events 与 changes 同等采信。
-            prev_today = rec["changes"].get(today)
-            if free and _is_paid_price(prev_today):
-                trace = rec.setdefault("same_day_paid", [])
-                entry = [today, prev_today]
-                if entry not in trace:
-                    trace.append(entry)
-            rec["changes"][today] = price
+            # 统一由 record_price_change 把被覆盖的付费价另存 same_day_paid，
+            # detect_events 与 changes 同等采信（播种器也走同一函数）。
+            record_price_change(rec, today, price)
             rec["last_change_date"] = today
             rec["last_date"] = today
             rec["last_price"] = price
@@ -318,7 +333,9 @@ def detect_events(hist, region, today):
         entry = {
             "app_id": rec["app_id"], "app_name": rec.get("app_name", ""),
             "iap": rec["name"], "price": rec["last_price"],
-            "permanent_free": permanent, "since": rec["last_date"],
+            "permanent_free": permanent,
+            # since 优先用真实免费起始日（free_since），last_date 每天刷新不能当起始日
+            "since": rec.get("free_since") or rec["last_date"],
         }
         current_free.append(entry)
         if permanent:

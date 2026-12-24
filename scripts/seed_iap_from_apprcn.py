@@ -24,11 +24,16 @@
 2. 从 iap[] 抽取各 region「当前 free=True」的内购项，从 iap_alerts[] 抽取 became_free
    告警 → 促销限免证据（含原价锚点）。
 3. bootstrap 进 data/iap-history-{region}.json（**只注入限时项**，manifest 管理自有键）：
-   - 仅当某 (app_id, 内购名) 同时命中「当前 free」与「became_free 证据」才注入；
+   - 仅当某 (app_id, 内购名) 同时命中「当前 free」与「became_free 证据」才注入/合并；
      ever_paid=True、free_since=告警日、原价（有则显示，无则标「—」）。
    - 未命中 became_free 的「当前免费」内购 → 视为永久免费噪声，**一律跳过不注入**。
    - 无评分（rating<=0）的 App 一律不收录（与本体限免规则一致，需先 iTunes lookup）。
-   - 首次迁移：清除历史中所有 ever_paid=False 的键（彻底移除一切「一直免费」噪声）。
+   - **合并而非重建（2026-12-24 B 修复）**：不再删除 manifest 旧键，也不清空
+     ever_paid=False 记录；命中条目走 _merge_seed_record 合并，保留采集器观测到的
+     changes / same_day_paid / free_since / 原价，只补本轮 became_free 证据与今日价格。
+   - **日期统一北京日（2026-12-24 B 修复）**：播种日与告警日都按 UTC+8 切日，与
+     采集器一致；告警日==今日且今日已 0 价时，付费价自动落 same_day_paid 留证，
+     不再被 changes[今日] 覆盖。
 4. 把 became_free 涉及的 app_id 注入 data/history-{region}.json 监控池（幂等），
    让 iap_collector 后续持续跟踪促销结束、捕获「恢复原价」。
 
@@ -64,9 +69,20 @@ REPO = os.path.dirname(HERE)
 DATA_DIR = os.path.join(REPO, "data")
 sys.path.insert(0, HERE)
 
-from iap_collector import save_json  # noqa: E402
-from iap_probe import is_trial_iap  # noqa: E402
-from seed_from_apprcn import seed_entry, utc_today  # noqa: E402
+from iap_collector import save_json, record_price_change, _is_paid_price  # noqa: E402
+from iap_probe import is_trial_iap, is_free  # noqa: E402
+from seed_from_apprcn import seed_entry  # noqa: E402
+
+# 2026-12-24 B 修复：日期口径与采集器统一为北京时间（UTC+8）。
+# 此前用 UTC 日：北京 06:00 播种班对应 UTC 前一天，而采集器用北京日；一旦
+# became_free 告警日与播种日撞在同一天，changes 以日期为键会互相覆盖，付费价
+# 被 0 冲掉（真限免被付费轨迹校验误杀）。同时告警日期也按北京日切，保证
+# free_since / 已免费天数与采集器一致。
+BJ_TZ = datetime.timezone(datetime.timedelta(hours=8))
+
+
+def bj_today():
+    return datetime.datetime.now(BJ_TZ).date()
 
 SNAPSHOT_URL = "https://monitor-appstore.apprcn.com/api/v1/snapshot?region={region}&type=free"
 ITUNES_LOOKUP = "https://itunes.apple.com/lookup?id={ids}&country={region}&limit=200"
@@ -105,10 +121,11 @@ def fetch_snapshot(region, cache_dir=None):
 
 
 def ts_to_date(ts):
+    """告警时间戳 → 北京日（与采集器翻日口径一致，不能用 UTC）。"""
     try:
-        return datetime.datetime.fromtimestamp(int(ts), datetime.timezone.utc).strftime("%Y-%m-%d")
+        return datetime.datetime.fromtimestamp(int(ts), BJ_TZ).strftime("%Y-%m-%d")
     except Exception:
-        return utc_today().isoformat()
+        return bj_today().isoformat()
 
 
 def collect_current_free(data, region):
@@ -149,7 +166,12 @@ def collect_became_free(data, region):
             "date": ts_to_date(a.get("created_at")),
             "old_price_text": a.get("old_price_text"),
         }
-        m.setdefault(aid, {})[name] = rec
+        # iap_alerts 按时间倒序（最新在前）：同一 (app, 内购) 多次转免时保留最新一条，
+        # 此前无条件覆盖会让最老的一条胜出，free_since 被写成上一轮促销的日期。
+        app_map = m.setdefault(aid, {})
+        prev = app_map.get(name)
+        if prev is None or rec["date"] >= prev["date"]:
+            app_map[name] = rec
     return m
 
 
@@ -234,13 +256,92 @@ def mark_seed_fail(region, err):
                      seed_last_error=str(err)[:200])
 
 
+def _add_paid_evidence(rec, date, price):
+    """把告警原价补记到 date 日：该日已是 0 价（同日碰撞）则进 same_day_paid 留证。"""
+    changes = rec.setdefault("changes", {})
+    if date in changes and is_free(changes[date]):
+        trace = rec.setdefault("same_day_paid", [])
+        entry = [date, price]
+        if entry not in trace:
+            trace.append(entry)
+    else:
+        record_price_change(rec, date, price)
+
+
+def _merge_seed_record(existing, cf, alert, region, today, first_price):
+    """把反斗「当前免费 + became_free 告警」合并进 iap-history 单条记录。
+
+    2026-12-24 B 修复：不再「整键删除后重建」。既有记录（采集器观测到的 changes /
+    same_day_paid / free_since / 原价）全部保留并合并，只补本轮告警证据与今日价格：
+      · 告警带有效原价（如 ¥12.00）→ 记到告警日；若告警日==今天且今日已是 0 价，
+        走 record_price_change 自动落到 same_day_paid，不再被 0 覆盖。
+      · 告警原价缺失（"—"）→ 不伪造付费价，等采集器观测；已有付费证据仍保留。
+      · free_since 原本就有且仍是同一轮促销 → 保留（不会每天重播重置成今天）。
+    """
+    aid = cf["app_id"]
+    iap_name = cf["iap_name"]
+    price = cf["price_text"]
+    alert_date = alert["date"]
+    if alert_date > today:
+        alert_date = today
+    paid_valid = _is_paid_price(first_price)
+
+    if existing is None:
+        rec = {
+            "app_id": aid, "app_name": cf["app_name"], "name": iap_name,
+            "region": region, "first_date": alert_date, "first_price": first_price,
+            "last_date": today, "last_price": price, "last_change_date": today,
+            "ever_paid": True, "last_paid_date": alert_date, "free_since": alert_date,
+            "changes": {}, "source": "apprcn",
+        }
+        if paid_valid:
+            _add_paid_evidence(rec, alert_date, first_price)
+        record_price_change(rec, today, price)
+        return rec
+
+    rec = existing
+    if cf.get("app_name") and not rec.get("app_name"):
+        rec["app_name"] = cf["app_name"]
+    rec.setdefault("changes", {})
+    if paid_valid:
+        _add_paid_evidence(rec, alert_date, first_price)
+    old_price = rec.get("last_price")
+    was_free = is_free(old_price or "")
+    old_free_since = rec.get("free_since")
+    # 仅变价日写 changes（与采集器「changes 仅记变价日」口径一致，避免每天重播膨胀）；
+    # 同日先付费后免费的告警必须补记今日 0 价，把付费价挤进 same_day_paid 留证。
+    if old_price != price or (paid_valid and alert_date == today):
+        record_price_change(rec, today, price)
+    if old_price != price:
+        rec["last_change_date"] = today
+    rec["last_date"] = today
+    rec["last_price"] = price
+    rec["ever_paid"] = True
+    # 同一轮促销保留原起点；仅当出现更新的 became_free 告警（新一轮促销）才重置。
+    if was_free and old_free_since and not (paid_valid and alert_date > old_free_since):
+        rec["free_since"] = old_free_since
+    else:
+        rec["free_since"] = alert_date
+    if not rec.get("first_price") or rec["first_price"] == "—":
+        rec["first_price"] = first_price
+    lpd = rec.get("last_paid_date")
+    rec["last_paid_date"] = max(filter(None, [lpd, alert_date])) if (lpd or alert_date) else None
+    if not rec.get("source"):
+        rec["source"] = "apprcn"
+    return rec
+
+
 def bootstrap_iap_history(region, current_free, became, today, manifest, appmeta=None):
-    """只注入「当前免费 + became_free 证据」的限时内购；清理永久免费噪声与旧 apprcn 键。
+    """只注入/合并「当前免费 + became_free 证据」的限时内购；不再删除任何既有记录。
 
     无评分（rating<=0）的 App 一律不收录——与本体限免「无评分不收录」规则一致
     （2026-10-23 用户拍板）。appmeta 由 iTunes lookup 提供，缺省时不过滤（兼容旧调用）。
 
-    返回 (hist, added, manifest)。
+    2026-12-24 B 修复：不再删除 manifest 里的旧键，也不再在首轮清空 ever_paid=False
+    记录；所有命中条目走 _merge_seed_record 合并，保留采集器写下的价格历史与付费
+    证据（此前每次播种先删后建，会把 changes/same_day_paid 整段冲掉）。
+
+    返回 (hist, added, manifest, skipped_unrated)。
     """
     appmeta = appmeta or {}
     hist_path = os.path.join(DATA_DIR, f"iap-history-{region}.json")
@@ -253,18 +354,7 @@ def bootstrap_iap_history(region, current_free, became, today, manifest, appmeta
     hist.setdefault("items", {})
     items = hist["items"]
 
-    # 1) 清理上次本脚本管理的键
-    old_keys = manifest.get(region, [])
-    for k in old_keys:
-        items.pop(k, None)
-
-    # 2) 首次迁移：清除所有「一直免费」噪声（ever_paid=False），符合「只保留限时」原则
-    if not old_keys:
-        for k in list(items):
-            if items[k].get("ever_paid") is False:
-                items.pop(k, None)
-
-    # 3) 注入当前限时项（仅 became_free 命中 + 有评分）
+    # 注入/合并当前限时项（仅 became_free 命中 + 有评分）
     new_keys = []
     added = 0
     skipped_unrated = 0
@@ -280,23 +370,8 @@ def bootstrap_iap_history(region, current_free, became, today, manifest, appmeta
             continue
         old = alert["old_price_text"]
         first_price = old if old else "—"  # 无原价锚点：用 — 表示原价未知
-        rec = {
-            "app_id": aid,
-            "app_name": cf["app_name"],
-            "name": iap_name,
-            "region": region,
-            "first_date": today,
-            "first_price": first_price,
-            "last_date": today,
-            "last_price": cf["price_text"],
-            "last_change_date": today,
-            "ever_paid": True,
-            "last_paid_date": alert["date"],
-            "free_since": alert["date"],
-            "changes": {alert["date"]: first_price, today: cf["price_text"]},
-            "source": "apprcn",
-        }
-        items[key] = rec  # 覆盖（含上版无 source 的同名限时键）
+        items[key] = _merge_seed_record(
+            items.get(key), cf, alert, region, today, first_price)
         new_keys.append(key)
         added += 1
 
@@ -405,7 +480,7 @@ def main():
     args = ap.parse_args()
     regions = [r.strip() for r in args.regions.split(",") if r.strip()]
 
-    today = utc_today()
+    today = bj_today()
     today_str = today.isoformat()
     manifest = load_manifest()
     failures = []

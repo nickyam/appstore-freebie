@@ -522,8 +522,7 @@
   }
 
   // ===== 内购限免（P2，已上线 main）=====
-  // 数据源：data/iap-free-{region}.json（真·限免事件，付费→0 跳变，已排除永久免费）
-  //        data/iap-current-free-{region}.json（当前所有免费内购）
+  // 数据源：data/iap-free-{region}.json（真·限免事件，付费→0 跳变，≤7 天窗口，已排除永久免费）
   var lastAppSaved = 0;   // 本体限免/特价的可省金额（load 时算好，loadIap 追加 IAP 部分）
   function iapCard(it, region, isEvent) {
     var dict = I18N[CURRENT_LANG];
@@ -532,7 +531,7 @@
     // 单内购（旧数据/外部直接调用）回退到 it.iap 自身字段。
     var iaps = (it.iaps && it.iaps.length) ? it.iaps :
       [{ name: it.iap, price: it.price, days_free: it.days_free, last_paid_price: it.last_paid_price,
-         permanent_free: it.permanent_free, isEvent: it.__isEvent, since: it.since }];
+         permanent_free: it.permanent_free, isEvent: it.__isEvent, since: it.since || it.free_since }];
     var card = el('a', 'card');
     if (it.page) {
       card.href = resolvePageUrl(it.page);   // 站内独立详情页（与本体限免卡片一致）
@@ -596,42 +595,32 @@
     var box = document.getElementById('iapFreeList');
     if (!box) return;   // 非首页无容器则跳过
     var fUrl = resolvePageUrl('data/iap-free-' + region + '.json');
-    var cUrl = resolvePageUrl('data/iap-current-free-' + region + '.json');
-    Promise.all([
-      fetch(fUrl, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }),
-      fetch(cUrl, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
-    ]).then(function (res) {
-      var evData = res[0], curData = res[1];
-      if (!evData && !curData) {
-        box.innerHTML = ''; box.appendChild(el('div', 'empty', dict.iap_nodata));
-        var si0 = document.getElementById('statIap'); if (si0) si0.textContent = '0';
-        var ss0 = document.getElementById('statSaved');
-        if (ss0) ss0.textContent = formatMoney(region, lastAppSaved);   // 无 IAP 数据 → 回退本体金额
-        currentData.iap = [];
-        iapNoData = true;
-        iapLoaded = true;
-        return;
-      }
-      var events = ((evData && evData.events) || []).filter(function (e) { return e.rating > 0; });
-      var curItems = ((curData && curData.items) || []).filter(function (it) { return it.rating > 0; });
-      var evKeys = {};
-      events.forEach(function (e) { evKeys[e.app_id + '::' + e.iap] = true; });
-      var curNonPerm = curItems.filter(function (it) { return !it.permanent_free; });
-      var feed = events.concat(curNonPerm.filter(function (it) { return !evKeys[it.app_id + '::' + it.iap]; }));
-      // 标记每条是否为「限免事件」（用于卡片角标），供 renderIapFiltered 复用
-      feed.forEach(function (it) { it.__isEvent = !!evKeys[it.app_id + '::' + it.iap]; });
-      // 计算已免费天数（0 = 今天才限免，与 days_free 同一口径）：事件用 days_free，
-      // current 条目用 since 日期换算；供排序「NEW 最先、从新到旧」
-      var nowMs = Date.now();
-      feed.forEach(function (it) {
-        if (it.__isEvent) { it.__days = (it.days_free != null ? it.days_free : 999); return; }
-        var t = it.since ? Date.parse(it.since) : NaN;
-        it.__days = isNaN(t) ? 999 : Math.max(0, Math.floor((nowMs - t) / 864e5));
-      });
-      feed.sort(function (a, b) {
-        return a.__days - b.__days || (b.rating || 0) - (a.rating || 0) ||
-               (a.app_name || '').localeCompare(b.app_name || '');
-      });
+    fetch(fUrl, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (evData) {
+        if (!evData) {
+          box.innerHTML = ''; box.appendChild(el('div', 'empty', dict.iap_nodata));
+          var si0 = document.getElementById('statIap'); if (si0) si0.textContent = '0';
+          var ss0 = document.getElementById('statSaved');
+          if (ss0) ss0.textContent = formatMoney(region, lastAppSaved);   // 无 IAP 数据 → 回退本体金额
+          currentData.iap = [];
+          iapNoData = true;
+          iapLoaded = true;
+          return;
+        }
+        // 只展示 7 天窗口内的「付费→0」限免事件（采集器 FREE_WINDOW=7 已过滤）。
+        // 2026-12-24 A 修复：不再合并 iap-current-free 的非永久条目——窗口外条目
+        // 本就全是过期/长期免费的僵尸（且 since 曾是每日刷新的 last_date，会被算成
+        // 0 天排到最前），导致板块被 27~49 天的老面孔占满、新事件被挤下去。
+        var feed = (evData.events || []).filter(function (e) { return e.rating > 0; });
+        // 标记为限免事件（卡片角标）；已免费天数直接用 days_free（0 = 今天刚限免）
+        feed.forEach(function (it) {
+          it.__isEvent = true;
+          it.__days = (it.days_free != null ? it.days_free : 999);
+        });
+        feed.sort(function (a, b) {
+          return a.__days - b.__days || (b.rating || 0) - (a.rating || 0) ||
+                 (a.app_name || '').localeCompare(b.app_name || '');
+        });
       // 按 app_id 聚合：同一 App 的多个免费内购合并成「一张卡 + 它的多个内购」，
       // 而不是逐内购渲染成重复卡片（修复 7 Minute Workout 之类一个 App 多内购限免被拆成 N 张卡）。
       var iapMap = {}, iapOrder = [];
@@ -642,7 +631,7 @@
         g.iaps.push({
           name: it.iap, price: it.price, days_free: it.days_free,
           last_paid_price: it.last_paid_price, permanent_free: it.permanent_free,
-          isEvent: it.__isEvent, since: it.since
+          isEvent: it.__isEvent, since: it.since || it.free_since
         });
         if (it.__days != null && it.__days < g._days) g._days = it.__days;
         if (it.__isEvent) g._evt = true;
