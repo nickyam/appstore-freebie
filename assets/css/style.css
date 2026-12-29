@@ -228,6 +228,7 @@ main { padding: 0 0 96px; }
 
 /* 内购限免：排序规则说明 + 精选/更多两档小标题（2026-12-29 价值分层） */
 .iap-hint { color: var(--muted); font-size: 12.5px; line-height: 1.55; margin: -6px 0 14px; }
+.iap-hint a { font-weight: 600; white-space: nowrap; }
 .iap-tier { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: -.005em; }
 .iap-tier:first-child { margin-top: 0; }
 .iap-tier .tier-count { font-size: 12px; font-weight: 600; color: var(--muted); background: rgba(110, 110, 115, .12); border-radius: 999px; padding: 2px 9px; }

@@ -9,7 +9,7 @@
 ## 不可违反的铁律（违反 = 线上事故）
 
 1. **generate.py 是全站唯一写页人（D 架构，2026-10-23）**
-   - app/*.html 独立页、sitemap.xml、资源戳 ?v=、安全头注入（sync_includes）、IAP 页清理，全部收口在 `scripts/generate.py`。
+   - app/*.html 独立页、sitemap.xml、资源戳 ?v=、安全头注入（sync_includes）、IAP 页清理、根级 `iap-best-{region}.html`（近 30 天内购精选页），全部收口在 `scripts/generate.py`。
    - 其它脚本（seed_*、iap_collector、probe_iap_presence）**不得**写 HTML、改 sitemap、改根级静态页。
    - 反斗限免种子器已退化为纯 history 播种，第三方 API 脱离页面生产关键路径。
    - **只写变化页（2026-11-21）**：`write_app_pages` / `write_iap_pages` 一律经 `write_if_changed()`
@@ -24,6 +24,7 @@
    - `iap-history-{region}.json`：复合键 `app_id::iap_name`；changes 仅记变价日；可选 `same_day_paid = [[date, price], ...]` 存「同日付费→0 被 changes[date] 覆盖」的付费价（2026-12-02 A 修复，detect_events 与 changes 同等采信；存量无该字段仍拒绝，不回填）；2026-12-24 B 修复起，`seed_iap_from_apprcn.py` 播种改为合并保留既有 changes/same_day_paid/free_since（不再整键删除重建），且播种日/告警日统一北京日，同日碰撞也走 same_day_paid；2026-12-29 起：① 播种每班都跑（daily.yml，4 次/天，紧跟其后的采集器/生成同班出结果）；② 反斗合成条目「限时内购限免」及其告警**不是真实内购**——当前免费项跳过它、告警只作 App 级促销信号（key=`__app__`）匹配该 App 真实免费内购；③ 告警缺原价时用自家 iap-history 的历史付费价补证（`paid_from_alert=False`，不重复写付费证据）。meta 里写播种心跳 seed_last_ok/seed_last_fail（check_seed_health 依赖）。
    - `iap-free-{region}.json`：events 数组（付费→0 事件，≤7 天窗口）；**page 字段由 generate.py 回写**，采集器不要自己写 page（时序会导致首页卡片回退 App Store 外链）。2026-12-24 A 修复：首页「内购限免」板块只展示本文件事件，IAP 独立页与 page 回填同口径。
    - `iap-current-free-{region}.json`：items 数组（当前所有免费内购快照，含 permanent_free 标记）；**不再直接驱动首页板块**（窗口外非永久条目是僵尸，2026-12-24 A 修复后前端不合并），`since` 取真实 free_since（缺失回退 last_date）；残留 page 指针由 generate 清理。
+   - `iap-archive-{region}.json`（2026-12-29 方案 3）：updated/region/window_days=30/count/items，按 `app_id::iap` 去重，含 `free_since`/`first_seen`/`last_seen`/`last_paid_price` + iTunes 富化字段（rating/rating_count/icon/dev/genre/app_price/url/page）。**由 `iap_collector.run()` 写完 iap-free 后调用 `scripts/iap_archive.update_archive()` 独写**（7 天窗口外事件在此沉淀 30 天；冷启动回填用 `python3 scripts/iap_archive.py --backfill`，只在人工初始化时跑）；`generate.py` 只读它，按与前端 `iapIsFeatured` 同口径筛选并出 `iap-best-{region}.html`，卡片标「进行中 / 已结束」。
    - `iap-presence-{region}.json`：items = {app_id: {has_iap, checked}}。
    - `free-today-{region}.json`：date/country/generated_at/freebies/deals；每条含 rel/series/phistory/has_iap/page。
 

@@ -532,6 +532,13 @@ def run(region, limit, delay, min_ok_ratio=MIN_OK_RATIO):
     save_json(f"iap-current-free-{region}.json",
               {"updated": today, "region": region,
                "count": len(current_free), "items": current_free})
+    # 30 天滚动归档（方案 3）：7 天窗口一过事件会从 iap-free 消失，
+    # 这里把当期富化事件并入 iap-archive，供 generate.py 出「近 30 天精选」页。
+    try:
+        from iap_archive import update_archive
+        update_archive(region, events, today)
+    except Exception as e:
+        print(f"[warn] 30 天归档更新失败（非致命，不阻断当期数据）: {e}")
     print(f"[*] 完成：处理 {ok}，跳过 {skip}")
     print(f"    当前免费内购 {len(current_free)}（含永久），真·限免事件 {len(events)}")
     print(f"    历史 iap-history-{region}.json 条目 {len(hist['items'])}")

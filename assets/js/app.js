@@ -26,6 +26,7 @@
       iap_cur_free: '当前免费',
       iap_app_price: 'App 本体价',
       iap_hint: '按原价、评分人数、评分与「是否终身买断」综合排序；✨ 精选 = 评分 ≥ 4.3 且 ≥ 50 人评价，或原价 ≥ ¥50 且评分 ≥ 4.0（同开发者最多精选 2 款）。',
+      iap_best_link: '近 30 天精选 →',
       iap_featured: '✨ 精选',
       iap_more: '更多内购限免',
       iap_all: '全部内购限免',
@@ -178,6 +179,7 @@
       iap_cur_free: 'Currently free',
       iap_app_price: 'App price',
       iap_hint: 'Ranked by original price, number of ratings, rating score and lifetime-unlock value; ✨ Featured = rated ≥ 4.3 with ≥ 50 ratings, or originally ≥ US$7 with rating ≥ 4.0 (max 2 per developer).',
+      iap_best_link: '30-day picks →',
       iap_featured: '✨ Featured',
       iap_more: 'More IAP freebies',
       iap_all: 'All IAP freebies',
@@ -795,6 +797,8 @@
   function renderIapFiltered() {
     var box = document.getElementById('iapFreeList');
     if (!box) return;                       // 非首页无容器则跳过
+    var bestLink = document.getElementById('iapBestLink');
+    if (bestLink) bestLink.href = 'iap-best-' + getRegion() + '.html';
     if (!iapLoaded) return;                 // 数据尚未加载，保留「加载中…」，避免闪烁
     if (iapNoData) return;                  // 无数据分支由 loadIap 直接渲染，不覆盖
     var dict = I18N[CURRENT_LANG];

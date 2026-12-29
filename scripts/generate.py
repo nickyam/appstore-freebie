@@ -464,6 +464,112 @@ def backfill_iap_page_fields(country):
             print("[warn] 清理 iap-current-free page 指针失败: %s" % e)
 
 
+def _best_card_html(r, country, today, live_keys):
+    """渲染「近 30 天精选」单张卡片（复用首页 .card / .grid 样式）。"""
+    aid = str(r.get("app_id") or "")
+    key = aid + "::" + (r.get("iap") or "")
+    live = key in live_keys
+    page = r.get("page") or ""
+    if page and os.path.exists(os.path.join(BASE_DIR, page)):
+        href, ext = esc_html(page), ""
+    else:
+        href = esc_html(r.get("url") or
+                        ("https://apps.apple.com/%s/app/id%s" % (country, aid)))
+        ext = ' target="_blank" rel="noopener"'
+    icon = esc_html(r.get("icon") or "")
+    ico_html = ('<img src="%s" alt="%s" loading="lazy" '
+                'onerror="this.onerror=null;this.src=\'assets/img/favicon.svg\';" />'
+                % (icon, esc_html(r.get("app_name") or "app"))) if icon else \
+               '<div class="iap-ico">📱</div>'
+    rating = r.get("rating") or 0
+    rc = r.get("rating_count") or 0
+    rc_txt = ((str(round(rc / 1000, 1)).rstrip("0").rstrip(".") + "万")
+              if rc >= 10000 else str(rc)) if rc else ""
+    orig = (r.get("last_paid_price") or "").replace(".00", "")
+    fs = (r.get("free_since") or "")
+    fs_txt = (fs[5:] + " 起免费") if len(fs) >= 10 else "免费日期未知"
+    parts = [
+        '<a class="card" href="%s"%s aria-label="%s">' % (
+            href, ext, esc_html((r.get("app_name") or "") + " · " + (r.get("iap") or ""))),
+        ico_html,
+        '<div class="info">',
+        '<div class="name-row"><span class="name">%s</span>'
+        '<span class="best-status %s">%s</span></div>' % (
+            esc_html(r.get("app_name") or "—"),
+            "live" if live else "ended", "进行中" if live else "已结束"),
+        '<div class="dev">%s</div>' % esc_html(r.get("dev") or ""),
+    ]
+    if r.get("genre"):
+        parts.append('<div class="genre">%s</div>' % esc_html(r["genre"]))
+    if rating > 0:
+        badges = ['<span>★ %.1f</span>' % (round(rating * 10) / 10)]
+        if rc_txt:
+            badges.append('<span class="reviews">%s 人评价</span>' % rc_txt)
+        if orig and orig != "—":
+            badges.append('<span class="save-badge">省 %s</span>' % esc_html(orig))
+        parts.append('<div class="rating">%s</div>' % "".join(badges))
+    if r.get("app_price"):
+        parts.append('<div class="app-price">App 本体价 %s</div>' % esc_html(r["app_price"]))
+    parts.append('<div class="iap-meta"><div class="iap-line">%s · %s</div></div>' % (
+        esc_html(r.get("iap") or ""), fs_txt))
+    parts.append('</div></a>')
+    return "".join(parts)
+
+
+def write_iap_best_page(country, today):
+    """生成「近 30 天内购限免精选」静态页（数据源 = iap_collector 独写的 30 天归档）。
+
+    精选口径与首页前端 iapIsFeatured 一致（见 scripts/iap_archive.py）；
+    归档 7 天窗口内且仍在当期 iap-free 事件中的条目标「进行中」，其余标「已结束」。
+    """
+    tpl_path = os.path.join(BASE_DIR, "scripts", "templates", "iap-best.tpl")
+    arch_path = os.path.join(DATA_DIR, "iap-archive-%s.json" % country)
+    if not os.path.exists(tpl_path) or not os.path.exists(arch_path):
+        print("[warn] 精选页模板或归档缺失，跳过 iap-best-%s.html" % country)
+        return 0
+    sys.path.insert(0, os.path.join(BASE_DIR, "scripts"))
+    import iap_archive as ia
+    archive = ia.load_json(arch_path, {}) or {}
+    featured = ia.select_featured(country, archive, today)
+    cur_events = load_iap_events(country) or []
+    live_keys = {"%s::%s" % (str(e.get("app_id") or ""), e.get("iap") or "")
+                 for e in cur_events}
+    html = open(tpl_path, encoding="utf-8").read()
+    ver = _asset_version()
+    html = html.replace("assets/css/style.css?v=static",
+                        "assets/css/style.css?v=" + ver)
+    start, end = "<!--SHARED_SECURITY_START-->", "<!--SHARED_SECURITY_END-->"
+    html = re.sub(re.escape(start) + r".*?" + re.escape(end),
+                  start + "\n" + SECURITY_HEAD + "\n  " + end,
+                  html, count=1, flags=re.S)
+    region_links = (
+        '<a class="region-btn %s" href="iap-best-cn.html">🇨🇳 中国区</a>'
+        '<a class="region-btn %s" href="iap-best-us.html">🇺🇸 美国区</a>'
+    ) % ("active" if country == "cn" else "",
+         "active" if country == "us" else "")
+    title = "✨ 近 30 天内购限免精选（%s）· 苹果限免雷达" % ("中国区" if country == "cn" else "美国区")
+    desc = ("过去 30 天 App Store %s 高价值内购限免精选，按原价、评分与评分人数综合排序，"
+            "标注进行中或已结束。" % ("中国区" if country == "cn" else "美国区"))
+    url = "https://appstore.limzero.com/iap-best-%s.html" % country
+    html = html.replace("__TITLE__", esc_html(title))
+    html = html.replace("__DESC__", esc_html(desc))
+    html = html.replace("__OG_TITLE__", esc_html(title))
+    html = html.replace("__OG_DESC__", esc_html(desc))
+    html = html.replace("__CANON__", esc_html(url))
+    html = html.replace("__OG_URL__", esc_html(url))
+    html = html.replace("__REGION_LINKS__", region_links)
+    html = html.replace("__COUNT__", str(len(featured)))
+    html = html.replace("__UPDATED__", (archive.get("updated") or today))
+    html = html.replace("__CARDS__", "".join(
+        _best_card_html(r, country, today, live_keys) for r in featured) or
+        '<div class="empty">近 30 天暂无符合精选口径的内购限免</div>')
+    target = os.path.join(BASE_DIR, "iap-best-%s.html" % country)
+    changed = write_if_changed(target, html)
+    print("[info] 近 30 天精选页 %s：%d 项（写入 %s）" % (
+        country, len(featured), "是" if changed else "否（内容未变）"))
+    return 1 if changed else 0
+
+
 def write_sitemap():
     """重写 sitemap.xml：主页面 + 全部「有评分」的 App 独立页。
 
@@ -474,6 +580,9 @@ def write_sitemap():
     """
     base = "https://appstore.limzero.com"
     paths = ["", "about.html", "privacy.html", "terms.html"]
+    for region in ("cn", "us"):
+        if os.path.exists(os.path.join(BASE_DIR, "iap-best-%s.html" % region)):
+            paths.append("iap-best-%s.html" % region)
     if os.path.isdir(APP_DIR):
         for fn in sorted(os.listdir(APP_DIR)):
             if fn.endswith(".html"):
@@ -1131,6 +1240,8 @@ def main():
     iap_written, iap_keep = write_iap_pages(country, today, rel_pool=page_items)
     # 出页后立即回写 IAP feed 的 page 指针，避免首页 IAP 卡片回退 App Store 外链
     backfill_iap_page_fields(country)
+    # 近 30 天内购限免精选页（方案 3：滚动归档沉淀，缓解 7 天窗口下首页内容太少）
+    write_iap_best_page(country, today)
 
     save_json(out_path, result)
     save_json(history_path, history)

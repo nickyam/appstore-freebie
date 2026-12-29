@@ -155,7 +155,7 @@ jobs:
           # PATHS 必须覆盖 generate.py 与采集器会改写的全部文件：
           # 除 data/app/sitemap 外，stamp_asset_version() 与 sync_includes() 会全量遍历
           # 改写所有 .html（含 6 个根级静态页）；漏加会导致「已改未暂存」→ git pull --rebase 拒绝 → 整班红。
-          PATHS="data/free-today-cn.json data/free-today-us.json data/history-cn.json data/history-us.json data/iap-current-free-cn.json data/iap-current-free-us.json data/iap-free-cn.json data/iap-free-us.json data/iap-history-cn.json data/iap-history-us.json data/iap-presence-cn.json data/iap-presence-us.json data/.seed_iap_apprcn_manifest.json index.html about.html privacy.html terms.html 404.html app-page.html app/ sitemap.xml"
+          PATHS="data/free-today-cn.json data/free-today-us.json data/history-cn.json data/history-us.json data/iap-archive-cn.json data/iap-archive-us.json data/iap-current-free-cn.json data/iap-current-free-us.json data/iap-free-cn.json data/iap-free-us.json data/iap-history-cn.json data/iap-history-us.json data/iap-presence-cn.json data/iap-presence-us.json data/.seed_iap_apprcn_manifest.json index.html iap-best-cn.html iap-best-us.html about.html privacy.html terms.html 404.html app-page.html app/ sitemap.xml"
           MSG="daily: App Store 限免更新 $(date -u +%Y-%m-%d)"
 
           # 组合准备：种子(限06:00北京班) + 内购采集 + 双区生成（带 3 次重试）。
