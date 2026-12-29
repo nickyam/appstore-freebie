@@ -226,6 +226,17 @@ main { padding: 0 0 96px; }
 .section-title .count.free { background: var(--free); }
 .section-title .count.deal { background: var(--deal); }
 
+/* 内购限免：排序规则说明 + 精选/更多两档小标题（2026-12-29 价值分层） */
+.iap-hint { color: var(--muted); font-size: 12.5px; line-height: 1.55; margin: -6px 0 14px; }
+.iap-tier { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: -.005em; }
+.iap-tier:first-child { margin-top: 0; }
+.iap-tier .tier-count { font-size: 12px; font-weight: 600; color: var(--muted); background: rgba(110, 110, 115, .12); border-radius: 999px; padding: 2px 9px; }
+:root[data-theme="dark"] .iap-tier .tier-count { background: rgba(152, 152, 157, .22); color: #c7c7cc; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .iap-tier .tier-count { background: rgba(152, 152, 157, .22); color: #c7c7cc; }
+  :root:not([data-theme]) .card .rating .save-badge { background: rgba(48, 209, 88, .22); }
+}
+
 /* App cards */
 /* 桌面端两列：minmax 提高到 440px，配合 auto-fit 在宽屏下排两列而非三列，
    给卡片更多横向空间，让 App 名称与开发者名称完整显示（配合下面的换行规则）。 */
@@ -316,7 +327,14 @@ main { padding: 0 0 96px; }
 .card .iap-meta { color: var(--muted); font-size: 12.5px; line-height: 1.5; margin-top: 4px; }
 .card .iap-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .iap-line + .iap-line { margin-top: 1px; }
-.card .rating { color: #ff9f0a; font-size: 13px; font-weight: 600; margin-top: 2px; display: flex; align-items: center; gap: 7px; }
+.card .rating { color: #ff9f0a; font-size: 13px; font-weight: 600; margin-top: 2px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.card .rating .reviews { color: var(--muted); font-weight: 400; font-size: 12px; }
+.card .rating .save-badge {
+  flex: none; font-size: 10.5px; font-weight: 700; line-height: 1.5;
+  color: var(--free); background: rgba(52, 199, 89, .14);
+  padding: 1px 6px; border-radius: 6px;
+}
+:root[data-theme="dark"] .card .rating .save-badge { background: rgba(48, 209, 88, .22); }
 .card .rating.norate { color: var(--muted); font-weight: 400; }
 .dt-chip.norate { font-style: normal; }
 .card .price { margin-top: 5px; font-size: 14px; }

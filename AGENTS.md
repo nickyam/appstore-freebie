@@ -21,7 +21,7 @@
 2. **data JSON 的 schema 是三方契约，改前必须同步**
    以下文件的结构被 generate.py 和前端 assets/js/app.js 读取，改动前必须三方同步：
    - `history-{region}.json`：永久 App 库，条目含 h(每日快照)/ec(曾收费)/mx/anchor/first/last/miss。
-   - `iap-history-{region}.json`：复合键 `app_id::iap_name`；changes 仅记变价日；可选 `same_day_paid = [[date, price], ...]` 存「同日付费→0 被 changes[date] 覆盖」的付费价（2026-12-02 A 修复，detect_events 与 changes 同等采信；存量无该字段仍拒绝，不回填）；2026-12-24 B 修复起，`seed_iap_from_apprcn.py` 播种改为合并保留既有 changes/same_day_paid/free_since（不再整键删除重建），且播种日/告警日统一北京日，同日碰撞也走 same_day_paid；meta 里写播种心跳 seed_last_ok/seed_last_fail（check_seed_health 依赖）。
+   - `iap-history-{region}.json`：复合键 `app_id::iap_name`；changes 仅记变价日；可选 `same_day_paid = [[date, price], ...]` 存「同日付费→0 被 changes[date] 覆盖」的付费价（2026-12-02 A 修复，detect_events 与 changes 同等采信；存量无该字段仍拒绝，不回填）；2026-12-24 B 修复起，`seed_iap_from_apprcn.py` 播种改为合并保留既有 changes/same_day_paid/free_since（不再整键删除重建），且播种日/告警日统一北京日，同日碰撞也走 same_day_paid；2026-12-29 起：① 播种每班都跑（daily.yml，4 次/天，紧跟其后的采集器/生成同班出结果）；② 反斗合成条目「限时内购限免」及其告警**不是真实内购**——当前免费项跳过它、告警只作 App 级促销信号（key=`__app__`）匹配该 App 真实免费内购；③ 告警缺原价时用自家 iap-history 的历史付费价补证（`paid_from_alert=False`，不重复写付费证据）。meta 里写播种心跳 seed_last_ok/seed_last_fail（check_seed_health 依赖）。
    - `iap-free-{region}.json`：events 数组（付费→0 事件，≤7 天窗口）；**page 字段由 generate.py 回写**，采集器不要自己写 page（时序会导致首页卡片回退 App Store 外链）。2026-12-24 A 修复：首页「内购限免」板块只展示本文件事件，IAP 独立页与 page 回填同口径。
    - `iap-current-free-{region}.json`：items 数组（当前所有免费内购快照，含 permanent_free 标记）；**不再直接驱动首页板块**（窗口外非永久条目是僵尸，2026-12-24 A 修复后前端不合并），`since` 取真实 free_since（缺失回退 last_date）；残留 page 指针由 generate 清理。
    - `iap-presence-{region}.json`：items = {app_id: {has_iap, checked}}。
@@ -35,6 +35,7 @@
    - 降价：当前价 < 历史最高价 且 降幅 ≥ 50%（DEAL_DROP_PCT）。
    - 永久免费（全程 0）不收录；**无评分（rating≤0）一律不收录**（本体与内购统一规则）。本体限免另需评分 ≥ 3.0（MIN_FREE_RATING），特价打折另需评分 ≥ 3.9（MIN_DEAL_RATING）（2026-12-15）。
    - 内购限免：仅「付费→0」跳变算事件；ever_paid=False 的永久免费内购归入"常驻免费"，不进事件 feed。**试用 / 试玩 / 体验版 / 体验卡 / 体验券 / trial / free trial 类内购一律不算内购限免**（只是免费试用，不是真·促销限免；Apple 常把试用期标成 免费/Free，故在 `iap_probe.is_trial_iap` 按名字剔除，且 `FREE_TOKENS` 不含 free trial/免费试用）。
+   - 首页内购限免板块排序（2026-12-29，前端 `assets/js/app.js` 纯展示层，不动后端判定）：价值分 = 原价(归一到人民币,¥70 封顶 35 分) + 评分(3.5~5.0→0~20) + 评分人数(对数,5000 封顶 25) + 终身/永久买断(15) + 新鲜度(今天+6/2天内+3)；分「✨ 精选」（评分≥4.3 且 ≥50 人评，或原价≥¥50 且评分≥4.0）与「更多」两档，精选同开发者最多 2 款（多出的降入更多、不隐藏），更多按开发者交错排列防矩阵刷屏。卡片补评分人数与「省 ¥X」徽章。
    - **订阅的「免费试用 intro offer」同样不算限免**（2026-10-28 修，勿回退）：Apple 会把订阅的每个档位连同试用期价格一起列在 IAP 列表里，表现为**同一内购名出现多个价格、其中一条是 ¥0.00/$0.00**（实测：Currency Pro ¥148+¥0、Offline Pages Pro ¥38/¥22/¥15/¥0、永久会员 ¥98/¥158/¥0、Bonus Workout Pack 1~4）。真·限免在页面上只会剩**单独一条** ¥0.00（如 PDF Scanner Pro ¥8→¥0、Unlock All Rhymes ¥38→¥0）。故：① `iap_probe.parse_iap` 同名归并时丢弃 0 价、保留最贵在售价；② `iap_collector.detect_events` 对 ever_paid 条目做**付费轨迹校验**——`changes` 中查不到任何付费价的一律不认（订阅试用会让同批次两次写入同一复合键、付费价被 0 覆盖，导致 changes 全 0 而 first_price 残留付费价，这是误报的指纹）。
 
 5. **CI 铁律：PATHS 必须覆盖所有被改写文件**

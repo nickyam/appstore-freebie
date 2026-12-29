@@ -27,6 +27,9 @@
    - 仅当某 (app_id, 内购名) 同时命中「当前 free」与「became_free 证据」才注入/合并；
      ever_paid=True、free_since=告警日、原价（有则显示，无则标「—」）。
    - 未命中 became_free 的「当前免费」内购 → 视为永久免费噪声，**一律跳过不注入**。
+   - 反斗用合成条目「限时内购限免」标记正在促销的 App（不是真实内购名）：这类条目
+     不写入 iap-history；其告警只作 App 级促销信号，匹配该 App 当前免费的真实内购。
+     告警缺原价时，用自家 iap-history 里观测到的历史付费价补证（2026-12-29）。
    - 无评分（rating<=0）的 App 一律不收录（与本体限免规则一致，需先 iTunes lookup）。
    - **合并而非重建（2026-12-24 B 修复）**：不再删除 manifest 旧键，也不清空
      ever_paid=False 记录；命中条目走 _merge_seed_record 合并，保留采集器观测到的
@@ -39,10 +42,11 @@
 
 不再做的事（已移交，单一写入方原则）
 ----------------------------------
-- iap-free / iap-current-free JSON 与事件判定 → iap_collector 独写（每日 06:30）；
+- iap-free / iap-current-free JSON 与事件判定 → iap_collector 独写；
 - IAP 独立页生成 / 过期清理 / sitemap → generate.py 独写（每 6h 班次，全站唯一写页人）。
-代价：新发现的内购限免约延迟一天进入首页与独立页（次日采集器出事件、generate 出页）；
-收益：反斗限免 API 故障不再影响页面生产，两个脚本不再抢写同一批 JSON。
+2026-12-29 起本脚本每班（4 次/天）在采集器之前运行（原仅 06:00 北京班）：反斗告警
+多在白天产生，只等次日 06:00 播种会让新事件晚最多 24h 进事件流、白白消耗 7 天新鲜期；
+本班播种后紧随其后的 iap_collector 即可判定事件、generate 即可出页。
 
 安全
 ----
@@ -69,9 +73,22 @@ REPO = os.path.dirname(HERE)
 DATA_DIR = os.path.join(REPO, "data")
 sys.path.insert(0, HERE)
 
-from iap_collector import save_json, record_price_change, _is_paid_price  # noqa: E402
+from iap_collector import (save_json, record_price_change,  # noqa: E402
+                           _is_paid_price, _last_paid_price)
 from iap_probe import is_trial_iap, is_free  # noqa: E402
 from seed_from_apprcn import seed_entry  # noqa: E402
+
+# 反斗限免在 iap[] / iap_alerts[] 里用「限时内购限免」这一合成条目表示「该 App 正在搞
+# 内购限免」，它不是 App Store 上真实存在的内购名（我们爬商品页永远看不到它）。
+# 2026-12-29 起：不把它当内购键入库（否则 iap-history 会留下一堆名为「限时内购限免」的
+# 假条目）；它的告警只作 App 级促销信号（key="__app__"），用于给该 App 真实免费内购
+# 提供告警日期；缺原价时再用自家 iap-history 的历史付费价补证。
+PLACEHOLDER_IAP_NAME = "限时内购限免"
+APP_LEVEL_ALERT = "__app__"
+
+
+def is_placeholder_iap(name):
+    return (name or "").strip() == PLACEHOLDER_IAP_NAME
 
 # 2026-12-24 B 修复：日期口径与采集器统一为北京时间（UTC+8）。
 # 此前用 UTC 日：北京 06:00 播种班对应 UTC 前一天，而采集器用北京日；一旦
@@ -142,6 +159,8 @@ def collect_current_free(data, region):
                     continue
                 if is_trial_iap(it.get("name") or ""):
                     continue                      # 试用/试玩/体验版等只是免费试用，不算内购限免
+                if is_placeholder_iap(it.get("name") or ""):
+                    continue                      # 反斗合成的占位条目，不是真实内购
                 out.append({
                     "app_id": aid,
                     "app_name": app_name,
@@ -161,7 +180,10 @@ def collect_became_free(data, region):
         if a.get("region") != region:
             continue
         aid = str(a.get("app_id"))
-        name = (a.get("item_name") or "").strip().lower()
+        raw_name = (a.get("item_name") or "").strip()
+        # 占位告警（item_name=「限时内购限免」，old_price_text 常为空）只作 App 级促销信号，
+        # 匹配该 App 下所有「当前免费的真实内购」；真实告警仍按内购名精确匹配。
+        name = APP_LEVEL_ALERT if is_placeholder_iap(raw_name) else raw_name.lower()
         rec = {
             "date": ts_to_date(a.get("created_at")),
             "old_price_text": a.get("old_price_text"),
@@ -202,6 +224,8 @@ def pick_alert(became, aid, iap_name):
     exact = app_map.get(iap_name.strip().lower())
     if exact:
         return exact
+    if APP_LEVEL_ALERT in app_map:
+        return app_map[APP_LEVEL_ALERT]
     if len(app_map) == 1:
         return next(iter(app_map.values()))
     return None
@@ -268,15 +292,19 @@ def _add_paid_evidence(rec, date, price):
         record_price_change(rec, date, price)
 
 
-def _merge_seed_record(existing, cf, alert, region, today, first_price):
+def _merge_seed_record(existing, cf, alert, region, today, first_price,
+                       paid_from_alert=True):
     """把反斗「当前免费 + became_free 告警」合并进 iap-history 单条记录。
 
     2026-12-24 B 修复：不再「整键删除后重建」。既有记录（采集器观测到的 changes /
     same_day_paid / free_since / 原价）全部保留并合并，只补本轮告警证据与今日价格：
       · 告警带有效原价（如 ¥12.00）→ 记到告警日；若告警日==今天且今日已是 0 价，
         走 record_price_change 自动落到 same_day_paid，不再被 0 覆盖。
-      · 告警原价缺失（"—"）→ 不伪造付费价，等采集器观测；已有付费证据仍保留。
+      · 告警原价缺失（"—"）→ 优先用自家 iap-history 的历史付费价补证（2026-12-29）；
+        两者都没有则不伪造付费价，等采集器观测。
       · free_since 原本就有且仍是同一轮促销 → 保留（不会每天重播重置成今天）。
+    paid_from_alert=False 表示 first_price 来自自家历史（非本轮告警）：只补
+    first_price / 不重复写付费证据、不用告警日覆盖已知付费日、不凭它重置 free_since。
     """
     aid = cf["app_id"]
     iap_name = cf["iap_name"]
@@ -285,6 +313,7 @@ def _merge_seed_record(existing, cf, alert, region, today, first_price):
     if alert_date > today:
         alert_date = today
     paid_valid = _is_paid_price(first_price)
+    add_evidence = paid_valid and paid_from_alert
 
     if existing is None:
         rec = {
@@ -294,7 +323,7 @@ def _merge_seed_record(existing, cf, alert, region, today, first_price):
             "ever_paid": True, "last_paid_date": alert_date, "free_since": alert_date,
             "changes": {}, "source": "apprcn",
         }
-        if paid_valid:
+        if add_evidence:
             _add_paid_evidence(rec, alert_date, first_price)
         record_price_change(rec, today, price)
         return rec
@@ -303,14 +332,14 @@ def _merge_seed_record(existing, cf, alert, region, today, first_price):
     if cf.get("app_name") and not rec.get("app_name"):
         rec["app_name"] = cf["app_name"]
     rec.setdefault("changes", {})
-    if paid_valid:
+    if add_evidence:
         _add_paid_evidence(rec, alert_date, first_price)
     old_price = rec.get("last_price")
     was_free = is_free(old_price or "")
     old_free_since = rec.get("free_since")
     # 仅变价日写 changes（与采集器「changes 仅记变价日」口径一致，避免每天重播膨胀）；
     # 同日先付费后免费的告警必须补记今日 0 价，把付费价挤进 same_day_paid 留证。
-    if old_price != price or (paid_valid and alert_date == today):
+    if old_price != price or (add_evidence and alert_date == today):
         record_price_change(rec, today, price)
     if old_price != price:
         rec["last_change_date"] = today
@@ -318,14 +347,19 @@ def _merge_seed_record(existing, cf, alert, region, today, first_price):
     rec["last_price"] = price
     rec["ever_paid"] = True
     # 同一轮促销保留原起点；仅当出现更新的 became_free 告警（新一轮促销）才重置。
-    if was_free and old_free_since and not (paid_valid and alert_date > old_free_since):
+    if was_free and old_free_since and not (
+            add_evidence and alert_date > old_free_since):
         rec["free_since"] = old_free_since
     else:
         rec["free_since"] = alert_date
     if not rec.get("first_price") or rec["first_price"] == "—":
         rec["first_price"] = first_price
     lpd = rec.get("last_paid_date")
-    rec["last_paid_date"] = max(filter(None, [lpd, alert_date])) if (lpd or alert_date) else None
+    if paid_from_alert:
+        rec["last_paid_date"] = max(filter(None, [lpd, alert_date])) if (lpd or alert_date) else None
+    else:
+        # 付费价来自自家历史：保留已知付费日，不被本轮告警日覆盖
+        rec["last_paid_date"] = lpd or alert_date
     if not rec.get("source"):
         rec["source"] = "apprcn"
     return rec
@@ -361,6 +395,8 @@ def bootstrap_iap_history(region, current_free, became, today, manifest, appmeta
     for cf in current_free:
         aid = cf["app_id"]
         iap_name = cf["iap_name"]
+        if is_placeholder_iap(iap_name):
+            continue  # 占位条目不是真实内购（collect_current_free 已滤，这里兜底）
         key = f"{aid}::{iap_name}"
         alert = pick_alert(became, aid, iap_name)
         if not alert:
@@ -370,8 +406,17 @@ def bootstrap_iap_history(region, current_free, became, today, manifest, appmeta
             continue
         old = alert["old_price_text"]
         first_price = old if old else "—"  # 无原价锚点：用 — 表示原价未知
+        existing = items.get(key)
+        paid_from_alert = _is_paid_price(first_price)
+        if not paid_from_alert and existing is not None:
+            # 告警缺原价（含反斗占位告警）：用自家 iap-history 观测到的历史付费价补证，
+            # 否则 ever_paid=True 却无付费轨迹，会被 detect_events 的付费轨迹校验拒绝。
+            hist_paid = _last_paid_price(existing)
+            if _is_paid_price(hist_paid):
+                first_price = hist_paid
         items[key] = _merge_seed_record(
-            items.get(key), cf, alert, region, today, first_price)
+            existing, cf, alert, region, today, first_price,
+            paid_from_alert=paid_from_alert)
         new_keys.append(key)
         added += 1
 
@@ -533,8 +578,7 @@ def main():
     if not args.dry_run:
         save_manifest(manifest)
         print(f"\n[manifest] 已更新 {MANIFEST_PATH}")
-        print("[info] 事件判定与独立页由 iap_collector（每日 06:30）/ generate（每 6h）接管，"
-              "新发现的限免约次日进首页与独立页")
+        print("[info] 本班内 iap_collector 判定事件、generate 出页（每班播种后即生效）")
     else:
         print("\n[dry-run] 未写任何文件")
 

@@ -3,10 +3,14 @@ name: daily-freebie
 # 合并后的主跑批工作流（由阿里云 ECS 准点触发，每日 4 班）
 # ----------------------------------------
 # 单工作流内串行完成三件事，取代原 daily / iap / seed 三个独立工作流（省去各自冷启动与并发组排队）：
-#   1) 种子播种 —— 仅 06:00 北京（UTC 22 时）那班运行（ECS 每天只在此时段播种，其余 3 班跳过）：
-#      · seed_from_apprcn.py      喂本体永久 App 宽池（history-{region}.json）
-#      · seed_iap_from_apprcn.py  从反斗限免补「内购限免」候选，注入 IAP 监控池（history + iap-history）
-#      反斗限免 API 偶发不可达 → continue-on-error，不阻断后续生成。
+#   1) 种子播种：
+#      · seed_from_apprcn.py      仅 06:00 北京班（UTC 22 时）跑：喂本体永久 App 宽池（history-{region}.json）
+#      · seed_iap_from_apprcn.py  每班都跑（2026-12-29 起，原仅 06:00 班）：从反斗限免补「内购限免」候选，
+#                                 注入 IAP 监控池（history + iap-history）。每班跑是为了：反斗的
+#                                 became_free 告警多在白天出现，只等次日 06:00 播种会让新事件晚
+#                                 最多 24h 进采集器，7 天窗口内的新鲜期白白浪费；且缺原价告警能更早
+#                                 用自家 iap-history 补证。反斗限免 API 偶发不可达 → continue-on-error，
+#                                 不阻断后续生成。
 #      · check_seed_health.py     紧随其后的健康检查（无 continue-on-error）：seed 每次运行写
 #                                心跳（seed_last_ok/fail 落 iap-history meta），陈旧/失败即使任务
 #                                失败——把「API 不可达被静默吞掉」变成红 X 报警（2026-10-25 A 方案）。
@@ -88,15 +92,9 @@ jobs:
           fi
           python scripts/seed_from_apprcn.py
 
-      - name: Seed IAP from apprcn (仅 06:00 北京班)
+      - name: Seed IAP from apprcn (每班都跑)
         continue-on-error: true
-        run: |
-          HR="$RUN_HOUR"
-          if [ "$HR" != "22" ] && [ "$HR" != "23" ]; then
-            echo "非播种时段（仅 06:00 北京 / UTC 22 时播种），跳过"
-            exit 0
-          fi
-          python scripts/seed_iap_from_apprcn.py
+        run: python scripts/seed_iap_from_apprcn.py
 
       - name: Collect IAP prices (cn)
         continue-on-error: true
@@ -167,8 +165,9 @@ jobs:
             HR="$RUN_HOUR"
             if [ "$HR" = "22" ] || [ "$HR" = "23" ]; then
               python scripts/seed_from_apprcn.py || echo "::warning::apprcn 播种失败（非致命，沿用已有 history）"
-              python scripts/seed_iap_from_apprcn.py || echo "::warning::iap apprcn 播种失败（非致命，沿用已有 history）"
             fi
+            # IAP 播种每班都跑（与步骤段一致）：4 次/天让新告警当天进事件
+            python scripts/seed_iap_from_apprcn.py || echo "::warning::iap apprcn 播种失败（非致命，沿用已有 history）"
             # 与「Collect IAP prices」步骤保持一致：播种班 5000，其余班 2000
             if [ "$HR" = "22" ] || [ "$HR" = "23" ]; then LIMIT=5000; else LIMIT=2000; fi
             python scripts/iap_collector.py --region cn --limit $LIMIT --delay 0.3 || echo "::warning::cn 内购采集失败（非致命）"

@@ -25,6 +25,12 @@
       iap_perm_tag: '常驻免费(赠品)',
       iap_cur_free: '当前免费',
       iap_app_price: 'App 本体价',
+      iap_hint: '按原价、评分人数、评分与「是否终身买断」综合排序；✨ 精选 = 评分 ≥ 4.3 且 ≥ 50 人评价，或原价 ≥ ¥50 且评分 ≥ 4.0（同开发者最多精选 2 款）。',
+      iap_featured: '✨ 精选',
+      iap_more: '更多内购限免',
+      iap_all: '全部内购限免',
+      iap_reviews: '人评价',
+      iap_save: '省',
       dt_iap_title: '🎁 内购限时免费',
       back_top: '返回顶部',
       loading: '加载中…',
@@ -171,6 +177,12 @@
       iap_perm_tag: 'Permanent free (gift)',
       iap_cur_free: 'Currently free',
       iap_app_price: 'App price',
+      iap_hint: 'Ranked by original price, number of ratings, rating score and lifetime-unlock value; ✨ Featured = rated ≥ 4.3 with ≥ 50 ratings, or originally ≥ US$7 with rating ≥ 4.0 (max 2 per developer).',
+      iap_featured: '✨ Featured',
+      iap_more: 'More IAP freebies',
+      iap_all: 'All IAP freebies',
+      iap_reviews: 'ratings',
+      iap_save: 'Save',
       dt_iap_title: '🎁 IAP Limited-Time Free',
       back_top: 'Back to top',
       loading: 'Loading…',
@@ -524,6 +536,94 @@
   // ===== 内购限免（P2，已上线 main）=====
   // 数据源：data/iap-free-{region}.json（真·限免事件，付费→0 跳变，≤7 天窗口，已排除永久免费）
   var lastAppSaved = 0;   // 本体限免/特价的可省金额（load 时算好，loadIap 追加 IAP 部分）
+
+  // 内购价值分（2026-12-29）：解决"内购推荐又少又一般"的排序问题。
+  //   原价（归一到人民币，¥70 封顶 35 分） + 评分（3.5→5.0 线性 0~20）
+  //   + 评分人数（对数，5000 人封顶 25 分） + 终身/永久买断属性（15 分）
+  //   + 新鲜度（今天刚限免 6 分 / 2 天内 3 分）
+  // 仅用于前端排序与分层，不改后端数据；US 按 7.2 汇率归一到人民币便于同口径比较。
+  function iapPriceCny(s, region) {
+    var v = parsePrice(s);
+    if (!v) return 0;
+    return region === 'us' ? v * 7.2 : v;
+  }
+  // 该 App 各免费内购中最高的原价（同时给出原始货币串用于展示，如 "¥128.00"）
+  function iapOrig(it, region) {
+    var best = { cny: 0, raw: '' };
+    function consider(s) {
+      var c = iapPriceCny(s, region);
+      if (c > best.cny) best = { cny: c, raw: String(s || '') };
+    }
+    (it.iaps || []).forEach(function (x) { consider(x.last_paid_price); });
+    if (!best.cny) consider(it.last_paid_price);
+    return best;
+  }
+  function iapIsLifetime(it) {
+    var names = (it.iaps && it.iaps.length) ? it.iaps.map(function (x) { return x.name || ''; }).join(' ')
+      : (it.iap || '');
+    if (/月订阅|年订阅|周订阅|monthly|annual|yearly|weekly|subscription/i.test(names)) return false;
+    return /终身|永久|lifetime|forever|unlock all|解锁全部|买断/i.test(names);
+  }
+  function iapScore(it, region) {
+    var orig = iapOrig(it, region).cny;
+    var priceScore = Math.min(orig / 2, 35);
+    var rating = it.rating || 0;
+    var ratingScore = Math.max(0, Math.min((rating - 3.5) / 1.3, 1)) * 20;
+    var rc = it.rating_count || 0;
+    var countScore = Math.max(0, Math.min(Math.log(Math.max(rc, 1)) / Math.log(5000), 1)) * 25;
+    var lifeScore = iapIsLifetime(it) ? 15 : 0;
+    var days = (it.__days != null ? it.__days : 999);
+    var freshScore = days === 0 ? 6 : (days <= 2 ? 3 : 0);
+    return priceScore + ratingScore + countScore + lifeScore + freshScore;
+  }
+  // 精选门槛：评分 ≥4.3 且 ≥50 人评价，或原价 ≥¥50 且评分 ≥4.0
+  function iapIsFeatured(it, region) {
+    var orig = iapOrig(it, region).cny;
+    var rating = it.rating || 0, rc = it.rating_count || 0;
+    return (rating >= 4.3 && rc >= 50) || (orig >= 50 && rating >= 4.0);
+  }
+  // 同开发者交错排列：避免矩阵开发者（同一人名下十几款）连成一片霸屏
+  function interleaveByDev(list) {
+    var buckets = {}, order = [];
+    list.forEach(function (it) {
+      var d = it.dev || ('__' + it.app_id);
+      if (!buckets[d]) { buckets[d] = []; order.push(d); }
+      buckets[d].push(it);
+    });
+    var out = [], total = list.length;
+    while (out.length < total) {
+      for (var i = 0; i < order.length; i++) {
+        if (buckets[order[i]].length) out.push(buckets[order[i]].shift());
+      }
+    }
+    return out;
+  }
+  // 分层 + 排序：按价值分降序；精选里同开发者最多 2 款（多出的降入「更多」而非隐藏），
+  // 「更多」里同开发者交错排列。
+  function arrangeIap(list, region) {
+    var feats = [], rest = [];
+    list.forEach(function (it) {
+      it.__score = iapScore(it, region);
+      (iapIsFeatured(it, region) ? feats : rest).push(it);
+    });
+    function byScore(a, b) {
+      return (b.__score - a.__score) || (a.__days - b.__days) ||
+             ((b.rating || 0) - (a.rating || 0)) ||
+             (a.app_name || '').localeCompare(b.app_name || '');
+    }
+    feats.sort(byScore);
+    rest.sort(byScore);
+    var capped = [], devCount = {};
+    feats.forEach(function (it) {
+      var d = it.dev || '';
+      if (d && (devCount[d] || 0) >= 2) { rest.push(it); return; }
+      if (d) devCount[d] = (devCount[d] || 0) + 1;
+      capped.push(it);
+    });
+    rest.sort(byScore);
+    return { featured: capped, more: interleaveByDev(rest) };
+  }
+
   function iapCard(it, region, isEvent) {
     var dict = I18N[CURRENT_LANG];
     var storeUrl = it.url || ('https://apps.apple.com/' + region + '/app/id' + it.app_id);
@@ -563,7 +663,23 @@
     info.appendChild(el('div', 'dev', esc(it.dev || '')));            // 开发者
     if (it.genre) info.appendChild(el('div', 'genre', esc(it.genre)));  // 分类标签
     if (it.rating && it.rating > 0) {
-      info.appendChild(el('div', 'rating', '★ ' + (Math.round(it.rating * 10) / 10).toFixed(1)));
+      var ratingRow = el('div', 'rating');
+      ratingRow.appendChild(el('span', null, '★ ' + (Math.round(it.rating * 10) / 10).toFixed(1)));
+      if (it.rating_count > 0) {
+        // 评分人数：借鉴 App Store 展示习惯（≥1 万显示「1.2万」），帮助判断是不是刷评小号
+        var rc = it.rating_count;
+        var rcTxt = (CURRENT_LANG === 'zh')
+          ? (rc >= 10000 ? (Math.round(rc / 1000) / 10).toFixed(1).replace(/\.0$/, '') + '万' : String(rc))
+          : (rc >= 1000 ? (Math.round(rc / 100) / 10).toFixed(1).replace(/\.0$/, '') + 'k' : String(rc));
+        ratingRow.appendChild(el('span', 'reviews', rcTxt + ' ' + dict.iap_reviews));
+      }
+      // 立省金额：一眼看出这次内购能省多少钱（原价取该 App 免费内购里最高的一个）
+      var origSaved = iapOrig(it, region).raw;
+      if (origSaved) {
+        ratingRow.appendChild(el('span', 'save-badge',
+          dict.iap_save + ' ' + origSaved.replace(/\.00$/, '')));
+      }
+      info.appendChild(ratingRow);
     } else {
       info.appendChild(el('div', 'rating norate', esc(dict.no_rating)));
     }
@@ -576,10 +692,10 @@
     iaps.forEach(function (x) {
       var line;
       if (x.isEvent && x.days_free != null) {
+        // 原价已由评分行的「省 ¥X」徽章展示，这里不再重复，避免长名称把行尾截断
         line = esc(x.name || '') + ' · ' +
           (x.days_free === 0 ? dict.iap_today :
-            dict.iap_days + ' ' + x.days_free + ' ' + (CURRENT_LANG === 'en' ? 'days' : '天')) +
-          (x.last_paid_price ? (' · ' + dict.iap_original + ' ' + esc(x.last_paid_price)) : '');
+            dict.iap_days + ' ' + x.days_free + ' ' + (CURRENT_LANG === 'en' ? 'days' : '天'));
       } else {
         line = esc(x.name || '') + (x.permanent_free ? (' · ' + dict.iap_perm_tag) : (' · ' + dict.iap_cur_free));
       }
@@ -693,15 +809,35 @@
       box.appendChild(el('div', 'empty', currentData.iap.length === 0 ? dict.iap_empty : dict.filter_empty));
       return;
     }
-    var grid = el('div', 'grid');
-    var cards = [];
-    feed.forEach(function (it, i) {
-      var c = iapCard(it, getRegion(), it.__isEvent);
-      grid.appendChild(c);
-      cards.push(c);
-    });
-    box.appendChild(grid);
-    schedulePromoCards(grid, cards);
+    var region = getRegion();
+    // 2026-12-29：价值分层 —— 精选（高评分/高人数/高价值买断）+ 更多（其余达标项），
+    // 各档内部按价值分排序；同开发者限流防止矩阵开发者刷屏。
+    var tiers = arrangeIap(feed.slice(), region);
+    function renderTier(title, list, showTitle) {
+      if (!list.length) return;
+      if (showTitle) {
+        var head = el('div', 'iap-tier');
+        head.appendChild(el('span', null, title));
+        head.appendChild(el('span', 'tier-count', String(list.length)));
+        box.appendChild(head);
+      }
+      var grid = el('div', 'grid');
+      var cards = [];
+      list.forEach(function (it) {
+        var c = iapCard(it, region, it.__isEvent);
+        grid.appendChild(c);
+        cards.push(c);
+      });
+      box.appendChild(grid);
+      schedulePromoCards(grid, cards);
+    }
+    if (tiers.featured.length) {
+      renderTier(dict.iap_featured, tiers.featured, true);
+      renderTier(dict.iap_more, tiers.more, tiers.more.length > 0);
+    } else {
+      // 没有够格进精选的：不硬分档，整块用「全部内购限免」呈现
+      renderTier(dict.iap_all, tiers.more, false);
+    }
   }
 
   // 注：列表中部已改由固定间隔插入「自家站点推荐卡」（见 schedulePromoCards / PROMO_INTERVAL），不再嵌谷歌广告。
