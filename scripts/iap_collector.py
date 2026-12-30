@@ -328,6 +328,20 @@ def detect_events(hist, region, today):
             changes = rec.get("changes") or {}
             paid_ok = any(_is_paid_price(p) for p in changes.values()) or any(
                 _is_paid_price(p) for _, p in (rec.get("same_day_paid") or []))
+            # 2026-12-29 用户拍板：反斗 iap_became_free 告警本身是「付费价 → 0」的
+            # 跳变信号，缺 old_price_text 且自家未观测到付费价时也可作为付费证据；
+            # 不伪造具体原价（last_paid_price 为空，卡片不显示省 ¥X）。要求告警日
+            # 落在 7 天事件窗口内，避免陈旧告警复活旧记录。
+            if not paid_ok:
+                for d in (rec.get("became_free_dates") or []):
+                    try:
+                        dd = (datetime.strptime(today, "%Y-%m-%d") -
+                              datetime.strptime(d, "%Y-%m-%d")).days
+                    except Exception:
+                        continue
+                    if 0 <= dd <= FREE_WINDOW:
+                        paid_ok = True
+                        break
             if not paid_ok:
                 continue                  # 从未观测到付费价 → 试用期价格误报
         entry = {

@@ -29,7 +29,9 @@
    - 未命中 became_free 的「当前免费」内购 → 视为永久免费噪声，**一律跳过不注入**。
    - 反斗用合成条目「限时内购限免」标记正在促销的 App（不是真实内购名）：这类条目
      不写入 iap-history；其告警只作 App 级促销信号，匹配该 App 当前免费的真实内购。
-     告警缺原价时，用自家 iap-history 里观测到的历史付费价补证（2026-12-29）。
+     告警缺原价时，用自家 iap-history 里观测到的历史付费价补证（2026-12-29）；
+     两者都缺时，把 became_free 告警日写入 became_free_dates，由采集器作为
+     「曾付费→0」的独立证据采信（不伪造原价）。
    - 无评分（rating<=0）的 App 一律不收录（与本体限免规则一致，需先 iTunes lookup）。
    - **合并而非重建（2026-12-24 B 修复）**：不再删除 manifest 旧键，也不清空
      ever_paid=False 记录；命中条目走 _merge_seed_record 合并，保留采集器观测到的
@@ -292,6 +294,21 @@ def _add_paid_evidence(rec, date, price):
         record_price_change(rec, date, price)
 
 
+def _add_alert_evidence(rec, date):
+    """记录反斗 became_free 告警日，作为「曾付费 → 0」的独立信号（不伪造原价）。
+
+    2026-12-29 用户拍板：反斗 iap_became_free 按定义是价格从付费跳到 0 的告警，
+    即使告警没带 old_price_text、自家采集器也没观测到付费价，也应承认这轮促销
+    是「付费 → 免费」而非永久免费；具体原价未知时留空，前端不显示「省 ¥X」。
+    只保留近 30 天告警日，避免历史文件无限膨胀。
+    """
+    trace = rec.setdefault("became_free_dates", [])
+    if date not in trace:
+        trace.append(date)
+    cutoff = (bj_today() - datetime.timedelta(days=30)).isoformat()
+    rec["became_free_dates"] = sorted(d for d in trace if d >= cutoff)
+
+
 def _merge_seed_record(existing, cf, alert, region, today, first_price,
                        paid_from_alert=True):
     """把反斗「当前免费 + became_free 告警」合并进 iap-history 单条记录。
@@ -325,6 +342,7 @@ def _merge_seed_record(existing, cf, alert, region, today, first_price,
         }
         if add_evidence:
             _add_paid_evidence(rec, alert_date, first_price)
+        _add_alert_evidence(rec, alert_date)
         record_price_change(rec, today, price)
         return rec
 
@@ -334,6 +352,7 @@ def _merge_seed_record(existing, cf, alert, region, today, first_price,
     rec.setdefault("changes", {})
     if add_evidence:
         _add_paid_evidence(rec, alert_date, first_price)
+    _add_alert_evidence(rec, alert_date)
     old_price = rec.get("last_price")
     was_free = is_free(old_price or "")
     old_free_since = rec.get("free_since")

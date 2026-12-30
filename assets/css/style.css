@@ -233,6 +233,15 @@ main { padding: 0 0 96px; }
 .iap-tier:first-child { margin-top: 0; }
 .iap-tier .tier-count { font-size: 12px; font-weight: 600; color: var(--muted); background: rgba(110, 110, 115, .12); border-radius: 999px; padding: 2px 9px; }
 :root[data-theme="dark"] .iap-tier .tier-count { background: rgba(152, 152, 157, .22); color: #c7c7cc; }
+.iap-tier.past-tier { margin-top: 26px; }
+.iap-tier .tier-more-link { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.iap-tier .tier-more-link:hover { text-decoration: underline; }
+.iap-past-hint { color: var(--muted); font-size: 12px; line-height: 1.5; margin: -4px 0 10px; }
+.card .past-badge {
+  flex: none; font-size: 10px; font-weight: 700; letter-spacing: .02em; color: var(--muted);
+  background: rgba(110, 110, 115, .14); padding: 2px 7px; border-radius: 6px; line-height: 1.5;
+}
+:root[data-theme="dark"] .card .past-badge { background: rgba(152, 152, 157, .22); color: #c7c7cc; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) .iap-tier .tier-count { background: rgba(152, 152, 157, .22); color: #c7c7cc; }
   :root:not([data-theme]) .card .rating .save-badge { background: rgba(48, 209, 88, .22); }

@@ -30,6 +30,10 @@
       iap_featured: '✨ 精选',
       iap_more: '更多内购限免',
       iap_all: '全部内购限免',
+      iap_past_featured: '✨ 往期精选（已结束）',
+      iap_past_ended: '已结束',
+      iap_past_hint: '近 30 天出现过的其他高价值内购限免，可能已恢复原价，价格以 App Store 为准。',
+      iap_past_more: '查看全部 →',
       iap_reviews: '人评价',
       iap_save: '省',
       dt_iap_title: '🎁 内购限时免费',
@@ -183,6 +187,10 @@
       iap_featured: '✨ Featured',
       iap_more: 'More IAP freebies',
       iap_all: 'All IAP freebies',
+      iap_past_featured: '✨ Past picks (ended)',
+      iap_past_ended: 'Ended',
+      iap_past_hint: 'Other high-value IAP freebies seen in the past 30 days; prices may have reverted.',
+      iap_past_more: 'View all →',
       iap_reviews: 'ratings',
       iap_save: 'Save',
       dt_iap_title: '🎁 IAP Limited-Time Free',
@@ -314,7 +322,7 @@
 
   var CURRENT_LANG = 'zh';
   var state = { search: '', genre: '' };        // 筛选状态
-  var currentData = { free: [], deals: [], iap: [] };  // 当前区已加载数据（含内购限免）
+  var currentData = { free: [], deals: [], iap: [], iapArchive: [] };  // 当前区已加载数据（含内购限免与近30天归档）
   var iapLoaded = false;   // 内购数据是否已加载（未加载前不渲染，避免覆盖「加载中…」）
   var iapNoData = false;   // 该区是否无内购数据（由 loadIap 的 no-data 分支处理）
 
@@ -661,6 +669,7 @@
     nameRow.appendChild(el('span', 'name', esc(it.app_name || '—')));
     var hasNew = iaps.some(function (x) { return x.isEvent && x.days_free === 0; });
     if (hasNew) nameRow.appendChild(el('span', 'new-badge', esc(dict.badge_new)));
+    if (it.__past) nameRow.appendChild(el('span', 'past-badge', esc(dict.iap_past_ended)));
     info.appendChild(nameRow);
     info.appendChild(el('div', 'dev', esc(it.dev || '')));            // 开发者
     if (it.genre) info.appendChild(el('div', 'genre', esc(it.genre)));  // 分类标签
@@ -693,7 +702,9 @@
     var metaBox = el('div', 'iap-meta');
     iaps.forEach(function (x) {
       var line;
-      if (x.isEvent && x.days_free != null) {
+      if (it.__past) {
+        line = esc(x.name || '') + ' · ' + dict.iap_past_ended;
+      } else if (x.isEvent && x.days_free != null) {
         // 原价已由评分行的「省 ¥X」徽章展示，这里不再重复，避免长名称把行尾截断
         line = esc(x.name || '') + ' · ' +
           (x.days_free === 0 ? dict.iap_today :
@@ -708,59 +719,75 @@
     return card;
   }
 
+  // 按 app_id 聚合：同一 App 的多个免费内购合并成「一张卡 + 它的多个内购」，
+  // 而不是逐内购渲染成重复卡片（修复 7 Minute Workout 之类一个 App 多内购限免被拆成 N 张卡）。
+  // 当期事件与近 30 天归档共用，保证卡片形态一致。
+  function groupIapItems(feed) {
+    var iapMap = {}, iapOrder = [];
+    feed.forEach(function (it) {
+      var aid = it.app_id;
+      if (!iapMap[aid]) { iapMap[aid] = { app: it, iaps: [], _days: 999, _evt: false }; iapOrder.push(aid); }
+      var g = iapMap[aid];
+      g.iaps.push({
+        name: it.iap, price: it.price, days_free: it.days_free,
+        last_paid_price: it.last_paid_price, permanent_free: it.permanent_free,
+        isEvent: it.__isEvent, since: it.since || it.free_since
+      });
+      if (it.__days != null && it.__days < g._days) g._days = it.__days;
+      if (it.__isEvent) g._evt = true;
+    });
+    return iapOrder.map(function (aid) {
+      var g = iapMap[aid], rep = g.app;
+      rep.iaps = g.iaps;
+      rep.__days = g._days;        // 取该 App 最新内购的状态天，用于排序（NEW 优先）
+      rep.__isEvent = g._evt;      // 任一内购是限免事件 → 卡片角标
+      return rep;
+    });
+  }
+
   function loadIap(region) {
     var dict = I18N[CURRENT_LANG];
     var box = document.getElementById('iapFreeList');
     if (!box) return;   // 非首页无容器则跳过
     var fUrl = resolvePageUrl('data/iap-free-' + region + '.json');
-    fetch(fUrl, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
-      .then(function (evData) {
-        if (!evData) {
-          box.innerHTML = ''; box.appendChild(el('div', 'empty', dict.iap_nodata));
-          var si0 = document.getElementById('statIap'); if (si0) si0.textContent = '0';
-          var ss0 = document.getElementById('statSaved');
-          if (ss0) ss0.textContent = formatMoney(region, lastAppSaved);   // 无 IAP 数据 → 回退本体金额
-          currentData.iap = [];
-          iapNoData = true;
-          iapLoaded = true;
-          return;
-        }
-        // 只展示 7 天窗口内的「付费→0」限免事件（采集器 FREE_WINDOW=7 已过滤）。
-        // 2026-12-24 A 修复：不再合并 iap-current-free 的非永久条目——窗口外条目
-        // 本就全是过期/长期免费的僵尸（且 since 曾是每日刷新的 last_date，会被算成
-        // 0 天排到最前），导致板块被 27~49 天的老面孔占满、新事件被挤下去。
-        var feed = (evData.events || []).filter(function (e) { return e.rating > 0; });
-        // 标记为限免事件（卡片角标）；已免费天数直接用 days_free（0 = 今天刚限免）
-        feed.forEach(function (it) {
-          it.__isEvent = true;
-          it.__days = (it.days_free != null ? it.days_free : 999);
-        });
-        feed.sort(function (a, b) {
-          return a.__days - b.__days || (b.rating || 0) - (a.rating || 0) ||
-                 (a.app_name || '').localeCompare(b.app_name || '');
-        });
-      // 按 app_id 聚合：同一 App 的多个免费内购合并成「一张卡 + 它的多个内购」，
-      // 而不是逐内购渲染成重复卡片（修复 7 Minute Workout 之类一个 App 多内购限免被拆成 N 张卡）。
-      var iapMap = {}, iapOrder = [];
+    var aUrl = resolvePageUrl('data/iap-archive-' + region + '.json');
+    function getJson(url) {
+      return fetch(url, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; });
+    }
+    Promise.all([getJson(fUrl), getJson(aUrl)]).then(function (res) {
+      var evData = res[0], archData = res[1];
+      // 近 30 天归档：仅供「往期精选（已结束）」档，不混进当期 7 天事件统计
+      var archItems = ((archData && archData.items) || []).filter(function (e) { return e.rating > 0; });
+      archItems.forEach(function (it) { it.__past = true; });
+      currentData.iapArchive = groupIapItems(archItems);
+
+      if (!evData) {
+        box.innerHTML = ''; box.appendChild(el('div', 'empty', dict.iap_nodata));
+        var si0 = document.getElementById('statIap'); if (si0) si0.textContent = '0';
+        var ss0 = document.getElementById('statSaved');
+        if (ss0) ss0.textContent = formatMoney(region, lastAppSaved);   // 无 IAP 数据 → 回退本体金额
+        currentData.iap = [];
+        iapNoData = true;
+        iapLoaded = true;
+        renderIapFiltered();
+        return;
+      }
+      // 只展示 7 天窗口内的「付费→0」限免事件（采集器 FREE_WINDOW=7 已过滤）。
+      // 2026-12-24 A 修复：不再合并 iap-current-free 的非永久条目——窗口外条目
+      // 本就全是过期/长期免费的僵尸（且 since 曾是每日刷新的 last_date，会被算成
+      // 0 天排到最前），导致板块被 27~49 天的老面孔占满、新事件被挤下去。
+      var feed = (evData.events || []).filter(function (e) { return e.rating > 0; });
+      // 标记为限免事件（卡片角标）；已免费天数直接用 days_free（0 = 今天刚限免）
       feed.forEach(function (it) {
-        var aid = it.app_id;
-        if (!iapMap[aid]) { iapMap[aid] = { app: it, iaps: [], _days: 999, _evt: false }; iapOrder.push(aid); }
-        var g = iapMap[aid];
-        g.iaps.push({
-          name: it.iap, price: it.price, days_free: it.days_free,
-          last_paid_price: it.last_paid_price, permanent_free: it.permanent_free,
-          isEvent: it.__isEvent, since: it.since || it.free_since
-        });
-        if (it.__days != null && it.__days < g._days) g._days = it.__days;
-        if (it.__isEvent) g._evt = true;
+        it.__isEvent = true;
+        it.__days = (it.days_free != null ? it.days_free : 999);
       });
-      var grouped = iapOrder.map(function (aid) {
-        var g = iapMap[aid], rep = g.app;
-        rep.iaps = g.iaps;
-        rep.__days = g._days;        // 取该 App 最新内购的状态天，用于排序（NEW 优先）
-        rep.__isEvent = g._evt;      // 任一内购是限免事件 → 卡片角标
-        return rep;
+      feed.sort(function (a, b) {
+        return a.__days - b.__days || (b.rating || 0) - (a.rating || 0) ||
+               (a.app_name || '').localeCompare(b.app_name || '');
       });
+      var grouped = groupIapItems(feed);
       currentData.iap = grouped;
       iapNoData = false;
       iapLoaded = true;
@@ -800,20 +827,29 @@
     var bestLink = document.getElementById('iapBestLink');
     if (bestLink) bestLink.href = 'iap-best-' + getRegion() + '.html';
     if (!iapLoaded) return;                 // 数据尚未加载，保留「加载中…」，避免闪烁
-    if (iapNoData) return;                  // 无数据分支由 loadIap 直接渲染，不覆盖
     var dict = I18N[CURRENT_LANG];
+    var region = getRegion();
     var feed = filterIap(currentData.iap);
+    var activeIds = {};
+    feed.forEach(function (it) { activeIds[it.app_id] = true; });
+    // 往期精选：近 30 天归档里符合精选口径、且不在当期 7 天事件中的高价值条目。
+    // 明确标「已结束」，仅用于补内容厚度，不混入当期统计与「今日可省」。
+    var past = filterIap(currentData.iapArchive || []).filter(function (it) {
+      return !activeIds[it.app_id] && iapIsFeatured(it, region);
+    });
+    var pastTop = arrangeIap(past, region).featured.slice(0, 6);
     var countEl = document.getElementById('iapFreeCount');
     if (countEl) countEl.textContent = feed.length;
     var si = document.getElementById('statIap');   // 统计条「内购限免」格同步筛选后条数
     if (si) si.textContent = feed.length;
     box.innerHTML = '';
-    if (feed.length === 0) {
+    if (feed.length === 0 && pastTop.length === 0) {
       // 区分「该区真没有任何内购数据」与「被当前筛选过滤空」：前者提示累积中，后者提示无匹配
-      box.appendChild(el('div', 'empty', currentData.iap.length === 0 ? dict.iap_empty : dict.filter_empty));
+      box.appendChild(el('div', 'empty',
+        (currentData.iap.length === 0 && (currentData.iapArchive || []).length === 0)
+          ? dict.iap_empty : dict.filter_empty));
       return;
     }
-    var region = getRegion();
     // 2026-12-29：价值分层 —— 精选（高评分/高人数/高价值买断）+ 更多（其余达标项），
     // 各档内部按价值分排序；同开发者限流防止矩阵开发者刷屏。
     var tiers = arrangeIap(feed.slice(), region);
@@ -841,6 +877,22 @@
     } else {
       // 没有够格进精选的：不硬分档，整块用「全部内购限免」呈现
       renderTier(dict.iap_all, tiers.more, false);
+    }
+    // 往期精选（已结束）：补内容厚度，明确与当期 7 天事件分区并标注「已结束」
+    if (pastTop.length) {
+      var pHead = el('div', 'iap-tier past-tier');
+      pHead.appendChild(el('span', null, dict.iap_past_featured));
+      pHead.appendChild(el('span', 'tier-count', String(past.length)));
+      var moreLink = el('a', 'tier-more-link', dict.iap_past_more);
+      moreLink.href = 'iap-best-' + region + '.html';
+      pHead.appendChild(moreLink);
+      box.appendChild(pHead);
+      box.appendChild(el('div', 'iap-past-hint', dict.iap_past_hint));
+      var pGrid = el('div', 'grid');
+      pastTop.forEach(function (it) {
+        pGrid.appendChild(iapCard(it, region, false));
+      });
+      box.appendChild(pGrid);
     }
   }
 
